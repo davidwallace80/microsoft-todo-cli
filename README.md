@@ -1,0 +1,143 @@
+# microsoft-todo-cli
+
+`todo` is a command-line client for [Microsoft To Do](https://to-do.office.com),
+built for both people and AI agents such as Claude.
+
+```
+$ todo ls
+1  [ ] Pay rent !        today
+2  [ ] Call plumber      Mon 22 Dec
+3  [ ] Update LinkedIn
+
+$ todo add "Buy milk" -l groceries --due tomorrow
+Added: Buy milk (Groceries, due tomorrow)
+
+$ todo done 1
+Done: Pay rent
+```
+
+It works with **personal Microsoft accounts** (outlook.com, hotmail, live, and
+Microsoft 365 Family/Personal, including custom-domain addresses).
+
+## Install
+
+You need [Go](https://go.dev/dl/) 1.27 or later.
+
+```
+git clone <this repo> && cd microsoft-todo-cli
+make install          # puts `todo` in ~/go/bin; make sure that's on your PATH
+```
+
+## Sign in
+
+```
+todo login
+```
+
+This prints a link and a code. Open the link, enter the code and sign in with
+your Microsoft account. Microsoft then asks you to let the app read and write
+your tasks. The CLI caches a token, refreshes it on its own, and you won't need
+to sign in again unless you stop using it for about 90 days or revoke access.
+
+`todo whoami` shows which account you're signed in as. `todo logout` forgets it.
+
+You can revoke access any time at
+[account.live.com/consent/Manage](https://account.live.com/consent/Manage).
+
+## Usage
+
+```
+todo lists                                  # your lists
+todo ls [list]                              # open tasks (default list if none given)
+todo ls -A --due-by today                   # due today or overdue, across all lists
+todo ls groceries --all                     # include completed tasks
+todo ls --search dentist --important        # filter
+todo show 2                                 # one task, with its note and steps
+
+todo add "Renew passport" --due +2w --important --note "photos first"
+todo edit 2 --due fri                       # --due none, --note "", --important=false clear
+todo done 2 5                               # several at once
+todo undo 5
+todo rm 3
+```
+
+- **Tasks** are referred to by the row number from your last `todo ls`, or by
+  their full ID (shown by `todo show` and in `--json` output).
+- **Lists** can be given by name, a unique prefix of the name (`groc`), or ID.
+- **Dates** can be `today`, `tomorrow`, a weekday (`fri`), `+3d`, `+2w` or `2026-12-25`.
+
+Set a default list with `todo config set default_list Groceries`.
+`todo config get` shows all settings.
+
+## For AI agents
+
+Every command takes `--json`, never prompts, and fails with stable error codes
+and exit codes. Run `todo agent-help` for a complete Markdown reference written
+for agents. It is also the best thing to point an agent at.
+
+Some things that make it safe to automate:
+
+- `--json` output has stable field names. Errors are a single JSON line on stderr.
+- Exit codes: 0 ok, 1 error, 2 usage, 3 not signed in, 4 not found, 5 ambiguous,
+  6 Microsoft Graph unavailable.
+- `todo add --if-missing` won't create a duplicate when an add is retried.
+- Batches (`done 1 2 3`, `add --stdin`) are checked in full before anything changes.
+- Agent calls (`ls --json`) never renumber the row numbers a person is using.
+
+### Claude Code
+
+`todo` has a [Claude Code skill](skills/microsoft-todo/SKILL.md) built in.
+To install it for every project:
+
+```
+todo skill install              # ~/.claude/skills/microsoft-todo/SKILL.md
+todo skill install --project    # or just this project: ./.claude/skills/
+```
+
+Run it again after upgrading `todo` to update the skill. It never overwrites a
+SKILL.md you've written yourself unless you pass `--force`.
+`todo skill uninstall` removes it, and `todo skill show` prints it.
+
+Then ask Claude things like "what's due this week?" or "add the action items
+from this meeting to my Work list".
+
+## Using your own app registration
+
+`todo` signs in through this project's Azure app registration by default.
+Its client ID is in the source code; client IDs are public identifiers, not
+secrets. If you'd rather use your own registration:
+
+1. You need an Entra directory. A personal Microsoft account can get one by
+   signing up for a free Azure account; app registrations themselves are free.
+2. In the [Entra admin center](https://entra.microsoft.com), go to
+   **App registrations → New registration**:
+   - Supported account types: **Personal Microsoft accounts only**
+   - Redirect URI: leave empty
+3. **Authentication**: set **Allow public client flows** to **Yes**.
+4. **API permissions**: add Microsoft Graph delegated permissions
+   `Tasks.ReadWrite` and `User.Read`.
+5. Copy the **Application (client) ID** and run
+   `todo login --client-id <id>` (or set `TODO_CLIENT_ID`).
+
+## Files
+
+| Path | Contents |
+|---|---|
+| `~/.config/microsoft-todo-cli/config.toml` | settings |
+| `~/.config/microsoft-todo-cli/token.json` | sign-in token (mode 0600). **Keep private.** |
+| `~/.cache/microsoft-todo-cli/state.json` | row numbers from the last `ls`; safe to delete |
+
+Environment overrides: `TODO_CLIENT_ID`, `TODO_LIST`, `TODO_OUTPUT=json`,
+`TODO_CONFIG_DIR`, `TODO_CACHE_DIR`.
+
+## Development
+
+```
+make build    # bin/todo
+make test
+make lint
+```
+
+Tests run against an in-memory fake of the Graph API; no account is needed.
+`todo api <path>` makes raw Graph requests, which is handy when exploring the API.
+See [PLAN.md](PLAN.md) for the design.

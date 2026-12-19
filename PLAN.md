@@ -140,7 +140,7 @@ skills/microsoft-todo/SKILL.md
 2. ✅ **Auth:** `login`, `logout`, `whoami`, silent refresh, exit code 3 path.
 3. ✅ **Read:** `lists`, `ls`, `show`, output layer (`--json`, error envelope), ref resolution.
 4. ✅ **Write:** `add` (incl. `--if-missing`, `--stdin`), `edit`, `done`, `undo`, `rm`.
-5. **Agent polish:** `agent-help`, Claude Code skill, retry/backoff, completion.
+5. ✅ **Agent polish:** `agent-help`, Claude Code skill, retry/backoff, completion.
 6. **Later:** steps (checklist items), recurrence, reminders, delta sync/offline cache, TUI.
 
 ## Testing

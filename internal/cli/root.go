@@ -218,6 +218,8 @@ func newRootCmd(a *app) *cobra.Command {
 		newUndoCmd(a),
 		newRmCmd(a),
 		newAPICmd(a),
+		newAgentHelpCmd(a),
+		newSkillCmd(a),
 	)
 	return root
 }
