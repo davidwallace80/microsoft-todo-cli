@@ -13,7 +13,7 @@ import (
 	"strconv"
 	"time"
 
-	"microsoft-todo-cli/internal/apperr"
+	"github.com/davidwallace80/microsoft-todo-cli/internal/apperr"
 )
 
 // DefaultBaseURL is the Graph v1.0 endpoint.

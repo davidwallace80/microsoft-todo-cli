@@ -6,7 +6,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"microsoft-todo-cli/internal/resolve"
+	"github.com/davidwallace80/microsoft-todo-cli/internal/resolve"
 )
 
 func newListsCmd(a *app) *cobra.Command {

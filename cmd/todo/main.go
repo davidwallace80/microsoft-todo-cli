@@ -3,7 +3,7 @@ package main
 import (
 	"os"
 
-	"microsoft-todo-cli/internal/cli"
+	"github.com/davidwallace80/microsoft-todo-cli/internal/cli"
 )
 
 func main() {

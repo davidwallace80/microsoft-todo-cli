@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"microsoft-todo-cli/internal/apperr"
-	"microsoft-todo-cli/internal/config"
-	"microsoft-todo-cli/internal/output"
+	"github.com/davidwallace80/microsoft-todo-cli/internal/apperr"
+	"github.com/davidwallace80/microsoft-todo-cli/internal/config"
+	"github.com/davidwallace80/microsoft-todo-cli/internal/output"
 )
 
 // run executes the CLI in-process and returns stdout, stderr and exit code.

@@ -4,7 +4,7 @@ import (
 	"errors"
 	"testing"
 
-	"microsoft-todo-cli/internal/apperr"
+	"github.com/davidwallace80/microsoft-todo-cli/internal/apperr"
 )
 
 func TestClassify(t *testing.T) {

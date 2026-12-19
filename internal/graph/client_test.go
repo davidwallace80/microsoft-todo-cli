@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"microsoft-todo-cli/internal/apperr"
+	"github.com/davidwallace80/microsoft-todo-cli/internal/apperr"
 )
 
 type staticToken string

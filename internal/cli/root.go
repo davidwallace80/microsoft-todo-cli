@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
+	"runtime/debug"
 	"slices"
 	"strings"
 	"syscall"
@@ -13,17 +14,30 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"microsoft-todo-cli/internal/apperr"
-	"microsoft-todo-cli/internal/auth"
-	"microsoft-todo-cli/internal/config"
-	"microsoft-todo-cli/internal/graph"
-	"microsoft-todo-cli/internal/output"
-	"microsoft-todo-cli/internal/resolve"
-	"microsoft-todo-cli/internal/state"
+	"github.com/davidwallace80/microsoft-todo-cli/internal/apperr"
+	"github.com/davidwallace80/microsoft-todo-cli/internal/auth"
+	"github.com/davidwallace80/microsoft-todo-cli/internal/config"
+	"github.com/davidwallace80/microsoft-todo-cli/internal/graph"
+	"github.com/davidwallace80/microsoft-todo-cli/internal/output"
+	"github.com/davidwallace80/microsoft-todo-cli/internal/resolve"
+	"github.com/davidwallace80/microsoft-todo-cli/internal/state"
 )
 
-// Set at build time via -ldflags "-X microsoft-todo-cli/internal/cli.version=...".
+// Set at build time via -ldflags "-X github.com/davidwallace80/microsoft-todo-cli/internal/cli.version=...".
 var version = "dev"
+
+// buildVersion is the version shown by --version. Builds from the Makefile set
+// version via -ldflags; `go install ...@v1.2.3` builds fall back to the module
+// version Go records in the binary.
+func buildVersion() string {
+	if version != "dev" {
+		return version
+	}
+	if info, ok := debug.ReadBuildInfo(); ok && info.Main.Version != "" && info.Main.Version != "(devel)" {
+		return info.Main.Version
+	}
+	return version
+}
 
 // app holds state shared by all commands.
 type app struct {
@@ -191,7 +205,7 @@ func newRootCmd(a *app) *cobra.Command {
 		Short: "Microsoft To Do from the command line",
 		Long: "todo manages Microsoft To Do lists and tasks via Microsoft Graph.\n" +
 			"Use --json for machine-readable output. Run `todo agent-help` for a machine-oriented reference.",
-		Version:       version,
+		Version:       buildVersion(),
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		PersistentPreRun: func(cmd *cobra.Command, _ []string) {

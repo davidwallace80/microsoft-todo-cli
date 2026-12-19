@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"microsoft-todo-cli/skills"
+	"github.com/davidwallace80/microsoft-todo-cli/skills"
 )
 
 func skillAction(t *testing.T, out string) string {

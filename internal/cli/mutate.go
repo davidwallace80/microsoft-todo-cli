@@ -11,10 +11,10 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"microsoft-todo-cli/internal/apperr"
-	"microsoft-todo-cli/internal/dates"
-	"microsoft-todo-cli/internal/graph"
-	"microsoft-todo-cli/internal/state"
+	"github.com/davidwallace80/microsoft-todo-cli/internal/apperr"
+	"github.com/davidwallace80/microsoft-todo-cli/internal/dates"
+	"github.com/davidwallace80/microsoft-todo-cli/internal/graph"
+	"github.com/davidwallace80/microsoft-todo-cli/internal/state"
 )
 
 // AddResult is a created (or, with --if-missing, found) task.

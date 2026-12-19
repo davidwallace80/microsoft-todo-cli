@@ -10,9 +10,9 @@ import (
 	"strconv"
 	"strings"
 
-	"microsoft-todo-cli/internal/apperr"
-	"microsoft-todo-cli/internal/graph"
-	"microsoft-todo-cli/internal/state"
+	"github.com/davidwallace80/microsoft-todo-cli/internal/apperr"
+	"github.com/davidwallace80/microsoft-todo-cli/internal/graph"
+	"github.com/davidwallace80/microsoft-todo-cli/internal/state"
 )
 
 // List finds ref among lists. An empty ref means the default list: the

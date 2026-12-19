@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"microsoft-todo-cli/internal/apperr"
+	"github.com/davidwallace80/microsoft-todo-cli/internal/apperr"
 )
 
 // withStdin replaces os.Stdin for the duration of a test.

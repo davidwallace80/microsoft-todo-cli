@@ -24,8 +24,17 @@ Microsoft 365 Family/Personal, including custom-domain addresses).
 You need [Go](https://go.dev/dl/) 1.27 or later.
 
 ```
-git clone <this repo> && cd microsoft-todo-cli
-make install          # puts `todo` in ~/go/bin; make sure that's on your PATH
+go install github.com/davidwallace80/microsoft-todo-cli/cmd/todo@latest
+```
+
+This puts `todo` in `~/go/bin` (or `$GOBIN`); make sure that's on your `PATH`.
+
+From a clone:
+
+```
+git clone https://github.com/davidwallace80/microsoft-todo-cli
+cd microsoft-todo-cli
+make install
 ```
 
 ## Sign in
@@ -141,3 +150,7 @@ make lint
 Tests run against an in-memory fake of the Graph API; no account is needed.
 `todo api <path>` makes raw Graph requests, which is handy when exploring the API.
 See [PLAN.md](PLAN.md) for the design.
+
+## Licence
+
+[MIT](LICENSE)

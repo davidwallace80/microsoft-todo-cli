@@ -11,7 +11,7 @@ import (
 	"sync"
 	"testing"
 
-	"microsoft-todo-cli/internal/graph"
+	"github.com/davidwallace80/microsoft-todo-cli/internal/graph"
 )
 
 // fakeGraph is an in-memory stand-in for the Graph To Do endpoints.

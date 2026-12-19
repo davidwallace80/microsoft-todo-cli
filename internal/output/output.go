@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"io"
 
-	"microsoft-todo-cli/internal/apperr"
+	"github.com/davidwallace80/microsoft-todo-cli/internal/apperr"
 )
 
 // Printer writes command output.

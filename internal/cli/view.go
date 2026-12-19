@@ -5,8 +5,8 @@ import (
 	"strings"
 	"time"
 
-	"microsoft-todo-cli/internal/dates"
-	"microsoft-todo-cli/internal/graph"
+	"github.com/davidwallace80/microsoft-todo-cli/internal/dates"
+	"github.com/davidwallace80/microsoft-todo-cli/internal/graph"
 )
 
 // TaskView is the JSON shape of a task. Field names are part of the agent

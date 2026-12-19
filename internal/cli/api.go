@@ -9,7 +9,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"microsoft-todo-cli/internal/apperr"
+	"github.com/davidwallace80/microsoft-todo-cli/internal/apperr"
 )
 
 func newAPICmd(a *app) *cobra.Command {

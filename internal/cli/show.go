@@ -7,7 +7,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"microsoft-todo-cli/internal/dates"
+	"github.com/davidwallace80/microsoft-todo-cli/internal/dates"
 )
 
 func newShowCmd(a *app) *cobra.Command {

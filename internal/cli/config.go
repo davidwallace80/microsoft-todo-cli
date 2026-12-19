@@ -8,8 +8,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"microsoft-todo-cli/internal/apperr"
-	"microsoft-todo-cli/internal/config"
+	"github.com/davidwallace80/microsoft-todo-cli/internal/apperr"
+	"github.com/davidwallace80/microsoft-todo-cli/internal/config"
 )
 
 func newConfigCmd(a *app) *cobra.Command {

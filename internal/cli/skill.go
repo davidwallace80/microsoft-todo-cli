@@ -11,8 +11,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"microsoft-todo-cli/internal/apperr"
-	"microsoft-todo-cli/skills"
+	"github.com/davidwallace80/microsoft-todo-cli/internal/apperr"
+	"github.com/davidwallace80/microsoft-todo-cli/skills"
 )
 
 // skillMarker marks a SKILL.md written by `todo skill install`, so install and

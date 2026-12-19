@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"microsoft-todo-cli/internal/apperr"
+	"github.com/davidwallace80/microsoft-todo-cli/internal/apperr"
 )
 
 func decodeTasks(t *testing.T, s string) []map[string]any {

@@ -3,9 +3,9 @@ package resolve
 import (
 	"testing"
 
-	"microsoft-todo-cli/internal/apperr"
-	"microsoft-todo-cli/internal/graph"
-	"microsoft-todo-cli/internal/state"
+	"github.com/davidwallace80/microsoft-todo-cli/internal/apperr"
+	"github.com/davidwallace80/microsoft-todo-cli/internal/graph"
+	"github.com/davidwallace80/microsoft-todo-cli/internal/state"
 )
 
 var lists = []graph.TaskList{
