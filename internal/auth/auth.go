@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"path/filepath"
+	"strings"
 	"time"
 
 	msalerrors "github.com/AzureAD/microsoft-authentication-library-for-go/apps/errors"
@@ -138,5 +139,24 @@ func classify(err error, what string) error {
 	if errors.As(err, &callErr) && callErr.Resp != nil && callErr.Resp.StatusCode >= http.StatusInternalServerError {
 		return apperr.Wrap(apperr.CodeUnavailable, err, "%s: Microsoft sign-in unavailable", what)
 	}
+	if hint, ok := registrationProblem(err.Error()); ok {
+		return apperr.Wrap(apperr.CodeConfigInvalid, err, "%s: the Azure app registration was rejected (%s)", what, hint)
+	}
 	return apperr.AuthRequired(err)
+}
+
+// registrationProblem recognises sign-in errors caused by the app registration
+// rather than the user's session, so they aren't reported as "run todo login".
+func registrationProblem(msg string) (string, bool) {
+	switch {
+	case strings.Contains(msg, "AADSTS70002"), strings.Contains(msg, "AADSTS7000218"):
+		return "enable Authentication → \"Allow public client flows\"", true
+	case strings.Contains(msg, "AADSTS700016"):
+		return "client_id not found; check `todo config get client_id`", true
+	case strings.Contains(msg, "AADSTS50194"), strings.Contains(msg, "AADSTS50020"):
+		return "set supported account types to include personal Microsoft accounts", true
+	case strings.Contains(msg, "unauthorized_client"), strings.Contains(msg, "invalid_client"):
+		return "check client_id and the app's Authentication settings", true
+	}
+	return "", false
 }

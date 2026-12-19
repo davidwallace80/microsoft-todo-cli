@@ -24,6 +24,7 @@ const (
 	CodeError         = "error"
 	CodeUsage         = "usage"
 	CodeConfigMissing = "config_missing"
+	CodeConfigInvalid = "config_invalid"
 	CodeAuthRequired  = "auth_required"
 	CodeNotFound      = "not_found"
 	CodeAmbiguous     = "ambiguous"
@@ -34,6 +35,7 @@ var exitByCode = map[string]int{
 	CodeError:         ExitError,
 	CodeUsage:         ExitUsage,
 	CodeConfigMissing: ExitError,
+	CodeConfigInvalid: ExitError,
 	CodeAuthRequired:  ExitAuthRequired,
 	CodeNotFound:      ExitNotFound,
 	CodeAmbiguous:     ExitAmbiguous,
