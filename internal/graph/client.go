@@ -67,6 +67,11 @@ func (c *Client) do(ctx context.Context, method, path string, body, out any) err
 		url = c.BaseURL + path
 	}
 
+	// POST isn't idempotent: a 5xx or dropped connection may hide a request
+	// that succeeded, and retrying would create a duplicate. Only 429 (which
+	// guarantees nothing happened) is retried for POST.
+	idempotent := method != http.MethodPost
+
 	for attempt := 0; ; attempt++ {
 		token, err := c.Tokens.Token(ctx)
 		if err != nil {
@@ -85,7 +90,7 @@ func (c *Client) do(ctx context.Context, method, path string, body, out any) err
 		resp, err := c.HTTP.Do(req)
 		if err != nil {
 			var netErr net.Error
-			if errors.As(err, &netErr) && attempt < c.MaxRetries && ctx.Err() == nil {
+			if idempotent && errors.As(err, &netErr) && attempt < c.MaxRetries && ctx.Err() == nil {
 				if err := c.wait(ctx, backoff(attempt)); err != nil {
 					return err
 				}
@@ -99,7 +104,7 @@ func (c *Client) do(ctx context.Context, method, path string, body, out any) err
 			return apperr.Wrap(apperr.CodeUnavailable, readErr, "reading Graph response")
 		}
 
-		if retryable(resp.StatusCode) && attempt < c.MaxRetries {
+		if (resp.StatusCode == http.StatusTooManyRequests || idempotent && retryable(resp.StatusCode)) && attempt < c.MaxRetries {
 			if err := c.wait(ctx, retryAfter(resp, attempt)); err != nil {
 				return err
 			}

@@ -84,7 +84,7 @@ func (a *app) runLs(ctx context.Context, o *lsOpts) error {
 	if err != nil {
 		return err
 	}
-	lists, err := g.Lists(ctx)
+	lists, err := a.allLists(ctx, g)
 	if err != nil {
 		return err
 	}

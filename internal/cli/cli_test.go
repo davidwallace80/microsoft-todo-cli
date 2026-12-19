@@ -57,6 +57,7 @@ func isolate(t *testing.T) {
 	t.Setenv("TODO_CLIENT_ID", "")
 	t.Setenv("TODO_LIST", "")
 	t.Setenv("TODO_OUTPUT", "")
+	t.Setenv("TZ", "Australia/Sydney") // due dates are sent with the local zone name
 }
 
 func errorCode(t *testing.T, stderr string) string {

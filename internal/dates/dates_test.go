@@ -77,3 +77,25 @@ func TestHumanAcrossDST(t *testing.T) {
 		t.Errorf("got %q, want tomorrow", got)
 	}
 }
+
+func TestZoneFromPath(t *testing.T) {
+	tests := map[string]string{
+		"/usr/share/zoneinfo/Australia/Sydney":       "Australia/Sydney",
+		"/usr/share/zoneinfo/posix/America/New_York": "America/New_York",
+		"/var/db/timezone/zoneinfo/Europe/London":    "Europe/London",
+		"/etc/localtime":                "",
+		"/usr/share/zoneinfo/Not/AZone": "",
+	}
+	for in, want := range tests {
+		if got := zoneFromPath(in); got != want {
+			t.Errorf("%s = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestLocalZoneNameFromTZ(t *testing.T) {
+	t.Setenv("TZ", "Europe/Paris")
+	if got := LocalZoneName(); got != "Europe/Paris" {
+		t.Errorf("got %q", got)
+	}
+}

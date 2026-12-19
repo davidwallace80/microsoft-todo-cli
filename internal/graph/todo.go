@@ -131,3 +131,80 @@ func itoa(n int) string {
 	b, _ := json.Marshal(n)
 	return string(b)
 }
+
+// TaskInput is a partial task for create/update. Nil fields are left alone.
+type TaskInput struct {
+	Title      *string
+	Status     *string // notStarted | completed | ...
+	Importance *string // normal | high
+	Note       *string // "" clears the note
+	Due        *DateTimeTimeZone
+	ClearDue   bool
+}
+
+func (in TaskInput) body() map[string]any {
+	b := map[string]any{}
+	if in.Title != nil {
+		b["title"] = *in.Title
+	}
+	if in.Status != nil {
+		b["status"] = *in.Status
+	}
+	if in.Importance != nil {
+		b["importance"] = *in.Importance
+	}
+	if in.Note != nil {
+		b["body"] = ItemBody{Content: *in.Note, ContentType: "text"}
+	}
+	if in.Due != nil {
+		b["dueDateTime"] = in.Due
+	} else if in.ClearDue {
+		b["dueDateTime"] = nil
+	}
+	return b
+}
+
+func taskPath(listID, taskID string) string {
+	p := "/me/todo/lists/" + url.PathEscape(listID) + "/tasks"
+	if taskID != "" {
+		p += "/" + url.PathEscape(taskID)
+	}
+	return p
+}
+
+// CreateTask adds a task to a list.
+func (c *Client) CreateTask(ctx context.Context, listID string, in TaskInput) (*Task, error) {
+	var t Task
+	if err := c.do(ctx, "POST", taskPath(listID, ""), in.body(), &t); err != nil {
+		return nil, err
+	}
+	return &t, nil
+}
+
+// UpdateTask patches a task and returns the updated task.
+func (c *Client) UpdateTask(ctx context.Context, listID, taskID string, in TaskInput) (*Task, error) {
+	var t Task
+	if err := c.do(ctx, "PATCH", taskPath(listID, taskID), in.body(), &t); err != nil {
+		return nil, err
+	}
+	return &t, nil
+}
+
+// DeleteTask removes a task.
+func (c *Client) DeleteTask(ctx context.Context, listID, taskID string) error {
+	return c.do(ctx, "DELETE", taskPath(listID, taskID), nil, nil)
+}
+
+// CreateList adds a task list.
+func (c *Client) CreateList(ctx context.Context, name string) (*TaskList, error) {
+	var l TaskList
+	if err := c.do(ctx, "POST", "/me/todo/lists", map[string]string{"displayName": name}, &l); err != nil {
+		return nil, err
+	}
+	return &l, nil
+}
+
+// DeleteList removes a task list and all its tasks.
+func (c *Client) DeleteList(ctx context.Context, listID string) error {
+	return c.do(ctx, "DELETE", "/me/todo/lists/"+url.PathEscape(listID), nil, nil)
+}

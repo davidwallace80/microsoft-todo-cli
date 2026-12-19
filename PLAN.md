@@ -61,7 +61,10 @@ These are the rules agents depend on; humans get nice defaults on top.
    (commands, flags, JSON shapes, exit codes) in Markdown. Ship a Claude Code
    skill (`skills/microsoft-todo/SKILL.md`) that points at it.
 8. **Resilience.** Honour Graph `429`/`503` `Retry-After` with a capped backoff,
-   and follow `@odata.nextLink` paging transparently.
+   and follow `@odata.nextLink` paging transparently. POST (create) retries only
+   on 429, since a 5xx might hide a create that succeeded.
+9. **Batches fail early.** `done`/`undo`/`rm` resolve every ref before changing
+   anything; `add --stdin` validates every line before creating anything.
 
 ## Commands (v1)
 
@@ -89,6 +92,11 @@ To Do stores a due date as local midnight converted to UTC (due 20 Dec in Sydney
 comes back as `2026-12-19T13:00:00` UTC), so due dates are converted to the local
 zone before taking the date. Completion dates come back as midnight UTC, date only.
 
+Writing a due date sends local midnight *with the local IANA zone name*
+(`{"dateTime":"2026-12-20T00:00:00","timeZone":"Australia/Sydney"}`). Graph keeps
+only the calendar date in the zone given, so sending the UTC instant shifts the
+date. The zone comes from `TZ` or `/etc/localtime` (Go's `time.Local` is unnamed).
+
 `ls` sorting: open tasks by due date (undated last), important first, then oldest
 created; completed tasks after, newest completion first.
 
@@ -102,7 +110,9 @@ created; completed tasks after, newest completion first.
   "created": "2026-12-19T09:30:00Z", "modified": "2026-12-19T09:30:00Z"
 }
 ```
-`show` adds `"steps": [{"id", "title", "checked"}]`. Lists:
+`show` adds `"steps": [{"id", "title", "checked"}]`. `add` adds `"existed": bool`
+(true when `--if-missing` matched). `done`/`undo` return arrays of tasks; `rm`
+returns `[{"id", "list_id", "list", "title", "deleted": true}]`. Lists:
 ```json
 {"id": "...", "name": "Tasks", "kind": "default|flagged_emails|custom",
  "is_default": true, "is_owner": true, "is_shared": false}
@@ -129,7 +139,7 @@ skills/microsoft-todo/SKILL.md
 1. ✅ **Scaffold:** install Go, `git init`, `go mod init`, Cobra, Makefile (`build`, `test`, `lint`, `install`), `.gitignore`.
 2. ✅ **Auth:** `login`, `logout`, `whoami`, silent refresh, exit code 3 path.
 3. ✅ **Read:** `lists`, `ls`, `show`, output layer (`--json`, error envelope), ref resolution.
-4. **Write:** `add` (incl. `--if-missing`, `--stdin`), `edit`, `done`, `undo`, `rm`.
+4. ✅ **Write:** `add` (incl. `--if-missing`, `--stdin`), `edit`, `done`, `undo`, `rm`.
 5. **Agent polish:** `agent-help`, Claude Code skill, retry/backoff, completion.
 6. **Later:** steps (checklist items), recurrence, reminders, delta sync/offline cache, TUI.
 

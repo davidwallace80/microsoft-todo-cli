@@ -2,6 +2,7 @@ package graph
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -140,3 +141,51 @@ func TestTokenErrorPassesThrough(t *testing.T) {
 		t.Errorf("code = %q", code(err))
 	}
 }
+
+func TestPostRetriesOnlyOn429(t *testing.T) {
+	calls := 0
+	c, _ := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		w.WriteHeader(http.StatusServiceUnavailable)
+	})
+	_, err := c.CreateTask(context.Background(), "L", TaskInput{Title: ptr("x")})
+	if calls != 1 || code(err) != apperr.CodeUnavailable {
+		t.Errorf("POST after 503: calls=%d code=%q", calls, code(err))
+	}
+
+	calls = 0
+	c, _ = newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		if calls == 1 {
+			w.WriteHeader(http.StatusTooManyRequests)
+			return
+		}
+		w.Write([]byte(`{"id":"T1","title":"x"}`))
+	})
+	task, err := c.CreateTask(context.Background(), "L", TaskInput{Title: ptr("x")})
+	if err != nil || calls != 2 || task.ID != "T1" {
+		t.Errorf("POST after 429: calls=%d err=%v", calls, err)
+	}
+}
+
+func TestTaskInputJSON(t *testing.T) {
+	tests := []struct {
+		in   TaskInput
+		want string
+	}{
+		{TaskInput{Title: ptr("a")}, `{"title":"a"}`},
+		{TaskInput{ClearDue: true}, `{"dueDateTime":null}`},
+		{TaskInput{Due: &DateTimeTimeZone{DateTime: "2026-12-19T13:00:00", TimeZone: "UTC"}},
+			`{"dueDateTime":{"dateTime":"2026-12-19T13:00:00","timeZone":"UTC"}}`},
+		{TaskInput{Note: ptr("")}, `{"body":{"content":"","contentType":"text"}}`},
+		{TaskInput{Importance: ptr("high"), Status: ptr("completed")}, `{"importance":"high","status":"completed"}`},
+	}
+	for _, tt := range tests {
+		b, _ := json.Marshal(tt.in.body())
+		if string(b) != tt.want {
+			t.Errorf("got %s, want %s", b, tt.want)
+		}
+	}
+}
+
+func ptr[T any](v T) *T { return &v }

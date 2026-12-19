@@ -19,7 +19,7 @@ func newListsCmd(a *app) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			lists, err := g.Lists(cmd.Context())
+			lists, err := a.allLists(cmd.Context(), g)
 			if err != nil {
 				return err
 			}

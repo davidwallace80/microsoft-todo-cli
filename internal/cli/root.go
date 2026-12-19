@@ -34,8 +34,21 @@ type app struct {
 	newGraph func() (*graph.Client, error)
 	clock    func() time.Time
 
-	cfg *config.Config
-	st  *state.State
+	cfg   *config.Config
+	st    *state.State
+	lists []graph.TaskList
+}
+
+// allLists fetches the user's lists once per command.
+func (a *app) allLists(ctx context.Context, g *graph.Client) ([]graph.TaskList, error) {
+	if a.lists == nil {
+		ls, err := g.Lists(ctx)
+		if err != nil {
+			return nil, err
+		}
+		a.lists = ls
+	}
+	return a.lists, nil
 }
 
 func (a *app) now() time.Time {
@@ -80,7 +93,7 @@ func (a *app) findTask(ctx context.Context, g *graph.Client, ref, listRef string
 	if err != nil {
 		return nil, nil, err
 	}
-	lists, err := g.Lists(ctx)
+	lists, err := a.allLists(ctx, g)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -199,6 +212,11 @@ func newRootCmd(a *app) *cobra.Command {
 		newListsCmd(a),
 		newLsCmd(a),
 		newShowCmd(a),
+		newAddCmd(a),
+		newEditCmd(a),
+		newDoneCmd(a),
+		newUndoCmd(a),
+		newRmCmd(a),
 		newAPICmd(a),
 	)
 	return root
