@@ -95,7 +95,10 @@ zone before taking the date. Completion dates come back as midnight UTC, date on
 Writing a due date sends local midnight *with the local IANA zone name*
 (`{"dateTime":"2026-12-20T00:00:00","timeZone":"Australia/Sydney"}`). Graph keeps
 only the calendar date in the zone given, so sending the UTC instant shifts the
-date. The zone comes from `TZ` or `/etc/localtime` (Go's `time.Local` is unnamed).
+date. The zone comes from `TZ`, else `/etc/localtime` (Linux/macOS, IANA name) or the
+registry's `TimeZoneKeyName` (Windows name, e.g. "AUS Eastern Standard Time"):
+Graph accepts both kinds. Go's `time.Local` is unnamed. `time/tzdata` is
+embedded so IANA names resolve on Windows without Go installed.
 
 `ls` sorting: open tasks by due date (undated last), important first, then oldest
 created; completed tasks after, newest completion first.
@@ -141,7 +144,9 @@ skills/microsoft-todo/SKILL.md
 3. ✅ **Read:** `lists`, `ls`, `show`, output layer (`--json`, error envelope), ref resolution.
 4. ✅ **Write:** `add` (incl. `--if-missing`, `--stdin`), `edit`, `done`, `undo`, `rm`.
 5. ✅ **Agent polish:** `agent-help`, Claude Code skill, retry/backoff, completion.
-6. **Later:** steps (checklist items), recurrence, reminders, delta sync/offline cache, TUI.
+6. ✅ **Ship:** CI on Linux/macOS/Windows (`.github/workflows/ci.yml`); tag `v*`
+   to release binaries with GoReleaser (`.github/workflows/release.yml`).
+7. **Later:** steps (checklist items), recurrence, reminders, delta sync/offline cache, TUI.
 
 ## Testing
 - `httptest` fake Graph server: client, paging, 429 retry, error mapping.

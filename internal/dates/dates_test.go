@@ -78,6 +78,7 @@ func TestHumanAcrossDST(t *testing.T) {
 	}
 }
 
+// zoneFromPath is used on Linux and macOS only, but is pure and testable anywhere.
 func TestZoneFromPath(t *testing.T) {
 	tests := map[string]string{
 		"/usr/share/zoneinfo/Australia/Sydney":       "Australia/Sydney",
@@ -97,5 +98,16 @@ func TestLocalZoneNameFromTZ(t *testing.T) {
 	t.Setenv("TZ", "Europe/Paris")
 	if got := LocalZoneName(); got != "Europe/Paris" {
 		t.Errorf("got %q", got)
+	}
+}
+
+// Every supported OS should find a zone name without TZ set (CI runs this on
+// Linux, macOS and Windows).
+func TestLocalZoneNameFromOS(t *testing.T) {
+	t.Setenv("TZ", "")
+	if got := LocalZoneName(); got == "" {
+		t.Error("could not determine the local time zone name")
+	} else {
+		t.Logf("local zone: %s", got)
 	}
 }

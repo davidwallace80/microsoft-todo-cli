@@ -2,14 +2,19 @@ package dates
 
 import (
 	"os"
-	"path/filepath"
 	"strings"
 	"time"
+
+	// Embed the time zone database so IANA names resolve on systems without
+	// one, notably Windows machines without Go installed.
+	_ "time/tzdata"
 )
 
-// LocalZoneName returns the IANA name of the local time zone (e.g.
-// "Australia/Sydney"), or "" if it can't be determined. Go's time.Local is
-// always named "Local", so the name is recovered from TZ or /etc/localtime.
+// LocalZoneName returns the name of the local time zone to send to Graph, or ""
+// if it can't be determined. Go's time.Local is always named "Local", so the
+// name is recovered from TZ, then from the OS: an IANA name such as
+// "Australia/Sydney" on Linux and macOS, or a Windows name such as "AUS Eastern
+// Standard Time" on Windows. Graph accepts both kinds.
 //
 // Graph needs the real name: it keeps only the calendar date of a due
 // dateTime in the zone given, so sending local midnight as UTC shifts the date.
@@ -19,21 +24,7 @@ func LocalZoneName() string {
 			return tz
 		}
 	}
-	for _, link := range []string{"/etc/localtime", "/var/db/timezone/localtime"} {
-		if target, err := filepath.EvalSymlinks(link); err == nil {
-			if name := zoneFromPath(target); name != "" {
-				return name
-			}
-		}
-	}
-	if b, err := os.ReadFile("/etc/timezone"); err == nil { // Debian
-		if name := strings.TrimSpace(string(b)); name != "" {
-			if _, err := time.LoadLocation(name); err == nil {
-				return name
-			}
-		}
-	}
-	return ""
+	return platformZoneName()
 }
 
 func zoneFromPath(p string) string {

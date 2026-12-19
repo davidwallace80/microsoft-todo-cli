@@ -21,7 +21,14 @@ Microsoft 365 Family/Personal, including custom-domain addresses).
 
 ## Install
 
-You need [Go](https://go.dev/dl/) 1.27 or later.
+Runs on Linux, macOS and Windows.
+
+**Download:** grab the archive for your system from the
+[latest release](https://github.com/davidwallace80/microsoft-todo-cli/releases/latest),
+unpack it, and put `todo` (`todo.exe` on Windows) somewhere on your `PATH`.
+`checksums.txt` has the SHA-256 of each archive.
+
+**With Go** (1.27 or later):
 
 ```
 go install github.com/davidwallace80/microsoft-todo-cli/cmd/todo@latest
@@ -130,11 +137,24 @@ secrets. If you'd rather use your own registration:
 
 ## Files
 
-| Path | Contents |
+| File | Contents |
 |---|---|
-| `~/.config/microsoft-todo-cli/config.toml` | settings |
-| `~/.config/microsoft-todo-cli/token.json` | sign-in token (mode 0600). **Keep private.** |
-| `~/.cache/microsoft-todo-cli/state.json` | row numbers from the last `ls`; safe to delete |
+| `config.toml` | settings |
+| `token.json` | sign-in token (mode 0600). **Keep private.** |
+| `state.json` | row numbers from the last `ls`; safe to delete |
+
+`config.toml` and `token.json` live in the config folder, `state.json` in the cache folder:
+
+| | Config folder | Cache folder |
+|---|---|---|
+| Linux | `~/.config/microsoft-todo-cli` | `~/.cache/microsoft-todo-cli` |
+| macOS | `~/Library/Application Support/microsoft-todo-cli` | `~/Library/Caches/microsoft-todo-cli` |
+| Windows | `%AppData%\microsoft-todo-cli` | `%LocalAppData%\microsoft-todo-cli` |
+
+`todo config path` prints the config file's location.
+
+Due dates are set in your computer's time zone, read from `TZ` if set, otherwise
+from the system (`/etc/localtime` on Linux and macOS, the registry on Windows).
 
 Environment overrides: `TODO_CLIENT_ID`, `TODO_LIST`, `TODO_OUTPUT=json`,
 `TODO_CONFIG_DIR`, `TODO_CACHE_DIR`.
@@ -148,6 +168,11 @@ make lint
 ```
 
 Tests run against an in-memory fake of the Graph API; no account is needed.
+CI runs them on Linux, macOS and Windows for every push and pull request.
+
+To release, push a version tag: `git tag v0.2.0 && git push origin v0.2.0`.
+GitHub Actions then runs [GoReleaser](https://goreleaser.com) to build the
+binaries and publish a GitHub release.
 `todo api <path>` makes raw Graph requests, which is handy when exploring the API.
 See [PLAN.md](PLAN.md) for the design.
 
