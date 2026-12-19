@@ -35,6 +35,13 @@ Manage the user's Microsoft To Do lists and tasks. Personal Microsoft accounts.
   anything they didn't explicitly ask to delete. ` + "`lists rm`" + ` deletes a list and every
   task in it, and refuses without --yes; its error says how many tasks would go.
 - Steps are referred to by their number in "steps" (1-based, in order) or their "id".
+- mv copies a task to the new list and deletes the original: the task gets a NEW id
+  (the result's "from_id" is the old one). Use the new id afterwards.
+- ` + "`clear`" + ` deletes every completed task in a list and refuses without --yes. Only
+  run it when the user asks to clear out completed tasks.
+- ` + "`note`" + ` appends a line to a task's note; ` + "`edit --note`" + ` replaces the whole note.
+- Tags are To Do categories: add --tag, edit --tag/--untag/--clear-tags, ls --tag.
+- My Day and start dates aren't in Microsoft's API; don't promise them.
 - A repeating task always has a due date. Completing it makes To Do create the next
   occurrence as a new task with a new id.
 
@@ -67,9 +74,11 @@ Task (ls, add, edit, done, undo; show adds "steps"; add adds "existed"):
 List (lists):
   {"id", "name", "kind": "default|flagged_emails|custom", "is_default": bool,
    "is_owner": bool, "is_shared": bool}
-Deleted (rm): {"id", "list_id", "list", "title", "deleted": true}
+Deleted (rm, clear): {"id", "list_id", "list", "title", "deleted": true}
+Moved (mv): Task + {"from_id", "from_list_id", "from_list", "moved": bool}
+  ("moved": false when it was already in that list; then id == from_id)
 Deleted list (lists rm): {"id", "name", "deleted": true, "tasks": N}
-ls, done, undo, rm and add --stdin return arrays; show, add, edit, step * and
+ls, done, undo, rm, mv, clear and add --stdin return arrays; show, add, edit, note, step * and
 lists add/rename return one object (step commands return the task with "steps").
 
 ## Recipes
@@ -84,6 +93,10 @@ lists add/rename return one object (step commands return the task with "steps").
   todo add "Pack" --step passport --step charger --json
   todo step check <id> 1 2 --json                # tick steps 1 and 2
   todo lists add "Holiday" --if-missing --json
+  todo mv <id> --to Work --json                  # returns the task's new id
+  todo note <id> "Waiting on a quote" --json     # append to the note
+  todo add "Call plumber" --tag Home --json
+  todo ls -A --tag Home --json
   printf '%s\n' '{"title":"a","due":"+2d"}' '{"title":"b","list":"Work"}' | todo add --stdin --json
   todo edit <id> --due none --note "updated note" --json
   todo done <id> <id> --json

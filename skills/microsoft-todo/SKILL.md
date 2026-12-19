@@ -26,6 +26,8 @@ reference: rules, every command and flag, JSON shapes and exit codes.
   when the user has explicitly asked to delete that list.
 - `todo rm` deletes permanently without a prompt. Only delete what the user asked
   you to delete; when in doubt, mark it done instead or ask.
+- `todo mv` gives the task a new `id` (the old one is `from_id`); use the new one after.
+- `todo clear --yes` deletes all completed tasks in a list; only when the user asks.
 - Exit 5 (`ambiguous`): a list name matched several lists. Pick one with the user
   or use the list `id`.
 
@@ -43,6 +45,10 @@ reference: rules, every command and flag, JSON shapes and exit codes.
 | Put bins out every Tuesday | `todo add "Bins out" --repeat tue --json` |
 | Break X into steps | `todo step add <id> "step one" "step two" --json` |
 | Start a list for the trip | `todo lists add "Trip" --if-missing --json` |
+| Move X to my Work list | `todo mv <id> --to Work --json` |
+| Note that I called them | `todo note <id> "Called them" --json` |
+| Tag X as urgent / what's tagged Home? | `todo edit <id> --tag Urgent --json` / `todo ls -A --tag Home --json` |
+| Put this in My Day | My Day isn't available through the API; offer a due date of today instead |
 
 When you report tasks back, use plain titles and friendly dates ("tomorrow",
 "Fri 26 Dec"), not IDs.

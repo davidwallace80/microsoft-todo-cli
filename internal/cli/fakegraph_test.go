@@ -20,6 +20,8 @@ type fakeGraph struct {
 	lists  []graph.TaskList
 	tasks  map[string][]graph.Task // list ID → tasks
 	steps  map[string][]graph.ChecklistItem
+	links  map[string][]graph.LinkedResource
+	fail   func(method, path string) bool // optional: make matching requests fail with 500
 	calls  []string
 	bodies []string // request bodies of writes, in order
 	nextID int
@@ -53,6 +55,7 @@ func newFakeGraph() *fakeGraph {
 		steps: map[string][]graph.ChecklistItem{
 			"T-today": {{ID: "S1", DisplayName: "Log in", IsChecked: true}, {ID: "S2", DisplayName: "Transfer"}},
 		},
+		links: map[string][]graph.LinkedResource{},
 	}
 }
 
@@ -60,6 +63,11 @@ func (f *fakeGraph) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.calls = append(f.calls, r.Method+" "+r.URL.Path)
+	if f.fail != nil && f.fail(r.Method, r.URL.Path) {
+		w.WriteHeader(http.StatusInternalServerError)
+		w.Write([]byte(`{"error":{"code":"generalException","message":"boom"}}`))
+		return
+	}
 	if r.Method != http.MethodGet {
 		b, _ := io.ReadAll(r.Body)
 		f.bodies = append(f.bodies, string(b))
@@ -104,6 +112,12 @@ func (f *fakeGraph) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			items = []graph.ChecklistItem{}
 		}
 		write(map[string]any{"value": items})
+	case len(parts) == 7 && parts[6] == "linkedResources":
+		links := f.links[parts[5]]
+		if links == nil {
+			links = []graph.LinkedResource{}
+		}
+		write(map[string]any{"value": links})
 	default:
 		w.WriteHeader(http.StatusNotFound)
 	}
@@ -132,6 +146,16 @@ func (f *fakeGraph) write(w http.ResponseWriter, method string, parts []string, 
 		f.writeStep(w, method, parts, body)
 		return
 	}
+	if len(parts) == 7 && parts[6] == "linkedResources" && method == http.MethodPost {
+		var r graph.LinkedResource
+		json.Unmarshal(body, &r)
+		f.nextID++
+		r.ID = fmt.Sprintf("R-new%d", f.nextID)
+		f.links[parts[5]] = append(f.links[parts[5]], r)
+		w.WriteHeader(http.StatusCreated)
+		json.NewEncoder(w).Encode(r)
+		return
+	}
 	listID := parts[3]
 	find := func(id string) int {
 		for i, t := range f.tasks[listID] {
@@ -150,6 +174,7 @@ func (f *fakeGraph) write(w http.ResponseWriter, method string, parts []string, 
 		Reminder    *graph.DateTimeTimeZone `json:"reminderDateTime"`
 		ReminderOn  *bool                   `json:"isReminderOn"`
 		Recurrence  *graph.Recurrence       `json:"recurrence"`
+		Categories  []string                `json:"categories"`
 	}
 	json.Unmarshal(body, &patch)
 	var raw map[string]json.RawMessage
@@ -175,6 +200,9 @@ func (f *fakeGraph) write(w http.ResponseWriter, method string, parts []string, 
 		}
 		if _, ok := raw["recurrence"]; ok {
 			t.Recurrence = patch.Recurrence
+		}
+		if _, ok := raw["categories"]; ok {
+			t.Categories = patch.Categories
 		}
 		if patch.Status != nil {
 			t.Status = *patch.Status
@@ -274,6 +302,9 @@ func (f *fakeGraph) writeStep(w http.ResponseWriter, method string, parts []stri
 		it := graph.ChecklistItem{ID: fmt.Sprintf("S-new%d", f.nextID)}
 		if in.DisplayName != nil {
 			it.DisplayName = *in.DisplayName
+		}
+		if in.IsChecked != nil {
+			it.IsChecked = *in.IsChecked
 		}
 		f.steps[taskID] = append(items, it)
 		w.WriteHeader(http.StatusCreated)

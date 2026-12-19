@@ -68,16 +68,22 @@ todo ls [list]                              # open tasks (default list if none g
 todo ls -A --due-by today                   # due today or overdue, across all lists
 todo ls groceries --all                     # include completed tasks
 todo ls --search dentist --important        # filter
+todo ls -A --tag Home                       # tasks with a category, every list
 todo show 2                                 # one task, with its note and steps
 
 todo add "Renew passport" --due +2w --important --note "photos first"
 todo add "Call mum" --remind "sun 10am"
 todo add "Bins out" --repeat weekly --due tue
 todo add "Pack for trip" --step passport --step charger
+todo add "Call plumber" --tag Home --tag Urgent
 todo edit 2 --due fri --remind "fri 9am"    # "none" clears --due, --remind, --repeat
 todo done 2 5                               # several at once
 todo undo 5
 todo rm 3
+todo mv 2 --to Work                         # move to another list
+todo note 2 "Left a voicemail"              # add a line to the note
+todo edit 2 --tag Waiting --untag Urgent    # change categories
+todo clear groceries --yes                  # delete the completed tasks in a list
 
 todo step add 2 "Book flights"              # steps (checklist items)
 todo step check 2 1                         # tick step 1; also uncheck, rename, rm
@@ -95,7 +101,28 @@ todo lists rm "holiday 2027" --yes          # deletes the list and its tasks
 - **Repeats** can be `daily`, `weekdays`, `weekly`, `fortnightly`, `monthly`, `yearly`,
   `every 3 days`, or days like `mon,thu`. Completing a repeating task makes the next one.
 
+- **Tags** are To Do's categories (the same ones Outlook uses).
+- **Moving** a task copies it (with its steps, note, dates, repeat and tags) to the
+  new list and deletes the original, because Microsoft's API has no move. The task
+  gets a new ID. Tasks with file attachments are refused unless you pass `--force`.
+
 Output is coloured on a terminal; set `NO_COLOR=1` to turn that off.
+
+### Tab completion
+
+`todo completion zsh|bash|fish|powershell` prints a completion script. It completes
+commands, flags, list names (`-l`, `--to`) and row numbers from your last `todo ls`,
+showing each task's title. For zsh, add this to `~/.zshrc`:
+
+```
+source <(todo completion zsh)
+```
+
+### Not available
+
+Microsoft's API doesn't offer **My Day**, **start dates**, assigning tasks to people,
+or list groups, so `todo` can't either. `todo ls --due-by today` is the nearest thing
+to My Day.
 
 Set a default list with `todo config set default_list Groceries`.
 `todo config get` shows all settings.

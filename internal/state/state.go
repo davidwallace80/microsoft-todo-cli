@@ -22,6 +22,7 @@ const maxKnown = 5000
 type Row struct {
 	ID     string `json:"id"`
 	ListID string `json:"list_id"`
+	Title  string `json:"title,omitempty"` // for shell completion
 }
 
 // State is the persisted cache.
@@ -83,6 +84,18 @@ func (s *State) Remember(rows []Row) {
 
 // Forget drops a task from the index (e.g. after deletion).
 func (s *State) Forget(id string) { delete(s.Known, id) }
+
+// Replace points the index and any numbered row at a task's new ID, after a
+// move gave it one.
+func (s *State) Replace(oldID, newID, newListID string) {
+	delete(s.Known, oldID)
+	s.Known[newID] = newListID
+	for i := range s.Rows {
+		if s.Rows[i].ID == oldID {
+			s.Rows[i].ID, s.Rows[i].ListID = newID, newListID
+		}
+	}
+}
 
 // SetRows replaces the numbered rows and remembers them.
 func (s *State) SetRows(rows []Row, now time.Time) {

@@ -234,11 +234,15 @@ func newRootCmd(a *app) *cobra.Command {
 		newDoneCmd(a),
 		newUndoCmd(a),
 		newRmCmd(a),
+		newMvCmd(a),
+		newNoteCmd(a),
+		newClearCmd(a),
 		newStepCmd(a),
 		newAPICmd(a),
 		newAgentHelpCmd(a),
 		newSkillCmd(a),
 	)
+	a.setupCompletion(root)
 	return root
 }
 

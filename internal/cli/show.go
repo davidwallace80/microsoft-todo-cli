@@ -51,7 +51,7 @@ func printTask(w io.Writer, v TaskView, a *app) {
 		box = "[x]"
 	}
 	fmt.Fprintf(w, "%s %s\n", box, st.Bold(v.Title))
-	field := func(k, val string) { fmt.Fprintf(w, "  %s %s\n", st.Dim(fmt.Sprintf("%-10s", k+":")), val) }
+	field := func(k, val string) { fmt.Fprintf(w, "  %s %s\n", st.Dim(fmt.Sprintf("%-11s", k+":")), val) }
 	field("List", v.List)
 	field("Status", humanStatus(v.Status))
 	if v.Important {

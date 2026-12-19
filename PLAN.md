@@ -151,7 +151,13 @@ skills/microsoft-todo/SKILL.md
    colour output (`NO_COLOR` respected). Reminders keep their exact time and are
    sent as UTC; recurrence anchors on the due date (Graph sets one if missing);
    completing a recurring task makes Graph create the next occurrence.
-8. **Later:** delta sync/offline cache, TUI, moving tasks between lists, categories.
+8. ✅ **Organise:** `todo mv` (copy + delete with rollback; Graph has no move; new ID,
+   rows follow), categories (`--tag`, `--untag`, `--clear-tags`, `ls --tag`),
+   `todo note` (append), `todo clear --yes` (delete completed), shell completion of
+   list names and row numbers. Start dates dropped: Graph v1.0 ignores
+   `startDateTime` (and PATCHing it on a repeating task spawned an extra occurrence).
+9. **Later:** delta sync/offline cache, TUI, richer repeats (first Monday, end dates),
+   file attachments.
 
 ## Testing
 - `httptest` fake Graph server: client, paging, 429 retry, error mapping.

@@ -64,8 +64,11 @@ type RecurrencePattern struct {
 
 // RecurrenceRange says when repeating starts and ends.
 type RecurrenceRange struct {
-	Type      string `json:"type"` // noEnd | endDate | numbered
-	StartDate string `json:"startDate"`
+	Type                string `json:"type"` // noEnd | endDate | numbered
+	StartDate           string `json:"startDate"`
+	EndDate             string `json:"endDate,omitempty"`             // for endDate
+	NumberOfOccurrences int    `json:"numberOfOccurrences,omitempty"` // for numbered
+	RecurrenceTimeZone  string `json:"recurrenceTimeZone,omitempty"`
 }
 
 // ChecklistItem is a step within a task.
@@ -158,9 +161,11 @@ func itoa(n int) string {
 // TaskInput is a partial task for create/update. Nil fields are left alone.
 type TaskInput struct {
 	Title           *string
-	Status          *string // notStarted | completed | ...
-	Importance      *string // normal | high
-	Note            *string // "" clears the note
+	Status          *string   // notStarted | completed | ...
+	Importance      *string   // normal | high
+	Note            *string   // "" clears the note
+	Body            *ItemBody // a note with its content type (overrides Note); used when copying
+	Categories      *[]string // replaces all categories; empty slice clears
 	Due             *DateTimeTimeZone
 	ClearDue        bool
 	Reminder        *DateTimeTimeZone // sets isReminderOn too
@@ -180,8 +185,17 @@ func (in TaskInput) body() map[string]any {
 	if in.Importance != nil {
 		b["importance"] = *in.Importance
 	}
-	if in.Note != nil {
+	if in.Body != nil {
+		b["body"] = in.Body
+	} else if in.Note != nil {
 		b["body"] = ItemBody{Content: *in.Note, ContentType: "text"}
+	}
+	if in.Categories != nil {
+		cats := *in.Categories
+		if cats == nil {
+			cats = []string{}
+		}
+		b["categories"] = cats
 	}
 	if in.Due != nil {
 		b["dueDateTime"] = in.Due
@@ -257,9 +271,13 @@ func stepPath(listID, taskID, stepID string) string {
 }
 
 // CreateChecklistItem adds a step to a task.
-func (c *Client) CreateChecklistItem(ctx context.Context, listID, taskID, title string) (*ChecklistItem, error) {
+func (c *Client) CreateChecklistItem(ctx context.Context, listID, taskID, title string, checked bool) (*ChecklistItem, error) {
+	body := map[string]any{"displayName": title}
+	if checked {
+		body["isChecked"] = true
+	}
 	var item ChecklistItem
-	if err := c.do(ctx, "POST", stepPath(listID, taskID, ""), map[string]any{"displayName": title}, &item); err != nil {
+	if err := c.do(ctx, "POST", stepPath(listID, taskID, ""), body, &item); err != nil {
 		return nil, err
 	}
 	return &item, nil
@@ -299,4 +317,25 @@ func (c *Client) RenameList(ctx context.Context, listID, name string) (*TaskList
 		return nil, err
 	}
 	return &l, nil
+}
+
+// LinkedResource links a task to something elsewhere, such as the email a
+// Flagged Emails task came from.
+type LinkedResource struct {
+	ID              string `json:"id,omitempty"`
+	WebURL          string `json:"webUrl,omitempty"`
+	ApplicationName string `json:"applicationName,omitempty"`
+	DisplayName     string `json:"displayName,omitempty"`
+	ExternalID      string `json:"externalId,omitempty"`
+}
+
+// LinkedResources returns a task's links.
+func (c *Client) LinkedResources(ctx context.Context, listID, taskID string) ([]LinkedResource, error) {
+	return getAll[LinkedResource](ctx, c, taskPath(listID, taskID)+"/linkedResources", 0)
+}
+
+// CreateLinkedResource adds a link to a task.
+func (c *Client) CreateLinkedResource(ctx context.Context, listID, taskID string, r LinkedResource) error {
+	r.ID = ""
+	return c.do(ctx, "POST", taskPath(listID, taskID)+"/linkedResources", r, nil)
 }

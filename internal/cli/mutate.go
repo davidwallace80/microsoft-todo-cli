@@ -35,6 +35,7 @@ type addSpec struct {
 	Important bool     `json:"important"`
 	Note      *string  `json:"note"`
 	Steps     []string `json:"steps"`
+	Tags      []string `json:"tags"`
 }
 
 func newAddCmd(a *app) *cobra.Command {
@@ -47,17 +48,19 @@ func newAddCmd(a *app) *cobra.Command {
 		Long: "Add a task to a list (default list unless --list is given).\n\n" +
 			"--if-missing returns an open task with the same title (case-insensitive) instead\n" +
 			"of creating a duplicate, so retries are safe. The result has \"existed\": true then.\n\n" +
+			"--tag sets a category (Outlook categories, shown as tags in To Do); repeat it for several.\n" +
 			"--repeat makes it recurring (" + recur.Help + ").\n" +
 			"A recurring task needs a due date; without --due it starts on the first matching day from today.\n\n" +
 			"--stdin reads JSON lines, one task each:\n" +
 			"  {\"title\": \"...\", \"list\": \"...\", \"due\": \"fri\", \"remind\": \"fri 9am\", \"repeat\": \"weekly\",\n" +
-			"   \"important\": true, \"note\": \"...\", \"steps\": [\"...\"]}\n" +
+			"   \"important\": true, \"note\": \"...\", \"steps\": [\"...\"], \"tags\": [\"...\"]}\n" +
 			"Flags apply to every line as defaults. Output is a JSON array. All lines are\n" +
 			"validated before anything is created.",
 		Example: "  todo add \"Buy milk\" -l groceries --due tomorrow\n" +
 			"  todo add \"Renew passport\" --important --note \"form at the post office\" --remind \"mon 9am\"\n" +
 			"  todo add \"Bins out\" --repeat weekly --due tue\n" +
 			"  todo add \"Pack for trip\" --step passport --step charger\n" +
+			"  todo add \"Call plumber\" --tag Home --tag Urgent\n" +
 			"  printf '%s\\n' '{\"title\":\"a\"}' '{\"title\":\"b\",\"due\":\"+2d\"}' | todo add --stdin --json",
 		Args: func(cmd *cobra.Command, args []string) error {
 			if fromStdin && len(args) > 0 {
@@ -91,6 +94,7 @@ func newAddCmd(a *app) *cobra.Command {
 	f.BoolVarP(&spec.Important, "important", "i", false, "mark as important")
 	f.StringVar(&note, "note", "", "note text")
 	f.StringArrayVar(&spec.Steps, "step", nil, "add a step (repeatable)")
+	f.StringArrayVar(&spec.Tags, "tag", nil, "add a category (repeatable)")
 	f.BoolVar(&ifMissing, "if-missing", false, "return an existing open task with the same title instead of adding")
 	f.BoolVar(&fromStdin, "stdin", false, "read tasks as JSON lines from stdin")
 	return cmd
@@ -162,6 +166,9 @@ func (a *app) runAdd(ctx context.Context, specs []addSpec, ifMissing, asArray bo
 		if err := a.timing(&in, s.Due, s.Repeat, s.Remind, nil, false, zone); err != nil {
 			return apperr.Wrap(apperr.From(err).Code, err, "%sinvalid task", where)
 		}
+		if tags := cleanTags(s.Tags); len(tags) > 0 {
+			in.Categories = &tags
+		}
 		var steps []string
 		for _, st := range s.Steps {
 			if st = strings.TrimSpace(st); st != "" {
@@ -208,7 +215,7 @@ func (a *app) runAdd(ctx context.Context, specs []addSpec, ifMissing, asArray bo
 		if len(p.steps) > 0 {
 			var items []graph.ChecklistItem
 			for _, title := range p.steps {
-				item, err := g.CreateChecklistItem(ctx, p.list.ID, t.ID, title)
+				item, err := g.CreateChecklistItem(ctx, p.list.ID, t.ID, title, false)
 				if err != nil {
 					failure = apperr.Wrap(apperr.From(err).Code, err, "task %q was added, but adding step %q failed", p.title, title)
 					break
@@ -274,17 +281,20 @@ func printAdded(w io.Writer, rs []AddResult, a *app) {
 
 func newEditCmd(a *app) *cobra.Command {
 	var list, title, due, remind, repeat, note string
-	var important bool
+	var tags, untags []string
+	var important, clearTags bool
 	cmd := &cobra.Command{
 		Use:   "edit <ref>",
-		Short: "Change a task's title, due date, reminder, repeat, importance or note",
+		Short: "Change a task's title, due date, reminder, repeat, importance, note or tags",
 		Long: "Change a task. Only the flags given are changed.\n" +
+			"--tag adds a category and --untag removes one (both repeatable); --clear-tags removes all.\n" +
 			"\"none\" clears --due, --remind and --repeat; --note \"\" clears the note;\n" +
 			"--important=false unmarks. Clearing the due date also stops a task repeating.\n" +
 			"--repeat without --due keeps the task's due date (or starts from today).",
 		Example: "  todo edit 3 --due fri --remind \"fri 9am\"\n" +
 			"  todo edit 3 --repeat \"every 2 weeks\"\n" +
-			"  todo edit 3 --important=false --note \"\" --remind none",
+			"  todo edit 3 --important=false --note \"\" --remind none\n" +
+			"  todo edit 3 --tag Urgent --untag Someday",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			fl := cmd.Flags()
@@ -315,9 +325,13 @@ func newEditCmd(a *app) *cobra.Command {
 				}
 			}
 			timingChanged := fl.Changed("due") || fl.Changed("remind") || fl.Changed("repeat")
-			if in == (graph.TaskInput{}) && !timingChanged {
+			tagsChanged := len(tags) > 0 || len(untags) > 0 || clearTags
+			if clearTags && len(untags) > 0 {
+				return apperr.New(apperr.CodeUsage, "--clear-tags and --untag can't be combined")
+			}
+			if in == (graph.TaskInput{}) && !timingChanged && !tagsChanged {
 				return apperr.New(apperr.CodeUsage,
-					"nothing to change; give --title, --due, --remind, --repeat, --important or --note")
+					"nothing to change; give --title, --due, --remind, --repeat, --important, --note, --tag, --untag or --clear-tags")
 			}
 			// Check the timing flags parse before touching the network.
 			if timingChanged {
@@ -349,6 +363,10 @@ func newEditCmd(a *app) *cobra.Command {
 					in.ClearRecurrence = true
 				}
 			}
+			if tagsChanged {
+				next := editTags(t.Categories, tags, untags, clearTags)
+				in.Categories = &next
+			}
 			updated, err := g.UpdateTask(cmd.Context(), l.ID, t.ID, in)
 			if err != nil {
 				return err
@@ -365,7 +383,50 @@ func newEditCmd(a *app) *cobra.Command {
 	f.StringVar(&repeat, "repeat", "", "new repeat ("+recur.Help+"), or none")
 	f.BoolVarP(&important, "important", "i", false, "mark important (--important=false to unmark)")
 	f.StringVar(&note, "note", "", "new note (\"\" clears it)")
+	f.StringArrayVar(&tags, "tag", nil, "add a category (repeatable)")
+	f.StringArrayVar(&untags, "untag", nil, "remove a category (repeatable, case-insensitive)")
+	f.BoolVar(&clearTags, "clear-tags", false, "remove all categories")
 	return cmd
+}
+
+// cleanTags trims tags and drops blanks and case-insensitive duplicates.
+func cleanTags(in []string) []string {
+	out := []string{}
+	for _, t := range in {
+		t = strings.TrimSpace(t)
+		if t != "" && !containsFold(out, t) {
+			out = append(out, t)
+		}
+	}
+	return out
+}
+
+// editTags applies --tag/--untag/--clear-tags to a task's categories.
+func editTags(current, add, remove []string, clear bool) []string {
+	out := []string{}
+	if !clear {
+		for _, c := range current {
+			if !containsFold(remove, c) {
+				out = append(out, c)
+			}
+		}
+	}
+	for _, t := range cleanTags(add) {
+		if !containsFold(out, t) {
+			out = append(out, t)
+		}
+	}
+	return out
+}
+
+func containsFold(list []string, s string) bool {
+	s = strings.TrimSpace(s)
+	for _, v := range list {
+		if strings.EqualFold(strings.TrimSpace(v), s) {
+			return true
+		}
+	}
+	return false
 }
 
 // forEachTask resolves refs up front, then applies fn to each, collecting

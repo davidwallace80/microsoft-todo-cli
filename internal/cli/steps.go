@@ -43,7 +43,7 @@ func newStepCmd(a *app) *cobra.Command {
 			}
 			return a.changeSteps(cmd.Context(), args[0], list, nil, func(g *graph.Client, l *graph.TaskList, t *graph.Task, _ []graph.ChecklistItem) error {
 				for _, title := range titles {
-					if _, err := g.CreateChecklistItem(cmd.Context(), l.ID, t.ID, title); err != nil {
+					if _, err := g.CreateChecklistItem(cmd.Context(), l.ID, t.ID, title, false); err != nil {
 						return err
 					}
 				}

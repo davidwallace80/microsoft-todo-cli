@@ -26,6 +26,7 @@ type lsOpts struct {
 	important bool
 	dueBy     string
 	search    string
+	tag       string
 	limit     int
 }
 
@@ -37,7 +38,7 @@ func newLsCmd(a *app) *cobra.Command {
 		Long: "List tasks. Without a list, uses default_list from config or To Do's \"Tasks\" list.\n" +
 			"Rows are numbered; the numbers work as task references until the next `ls`.\n" +
 			"Sorted: open tasks by due date (undated last), important first; then completed, newest first.",
-		Example: "  todo ls\n  todo ls groceries\n  todo ls -A --due-by today\n  todo ls --done --limit 5 --json",
+		Example: "  todo ls\n  todo ls groceries\n  todo ls -A --tag Urgent\n  todo ls -A --due-by today\n  todo ls --done --limit 5 --json",
 		Args:    cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if len(args) == 1 {
@@ -57,6 +58,7 @@ func newLsCmd(a *app) *cobra.Command {
 	f.BoolVarP(&o.important, "important", "i", false, "only important tasks")
 	f.StringVar(&o.dueBy, "due-by", "", "only tasks due on or before DATE (today, fri, +3d, 2026-12-25)")
 	f.StringVarP(&o.search, "search", "s", "", "only tasks whose title or note contains TEXT (case-insensitive)")
+	f.StringVarP(&o.tag, "tag", "t", "", "only tasks with this category (case-insensitive)")
 	f.IntVarP(&o.limit, "limit", "n", 0, "show at most N tasks")
 	return cmd
 }
@@ -121,6 +123,9 @@ func (a *app) runLs(ctx context.Context, o *lsOpts) error {
 		if dueBy != "" && (v.Due == nil || *v.Due > dueBy) {
 			continue
 		}
+		if o.tag != "" && !containsFold(v.Categories, o.tag) {
+			continue
+		}
 		if search != "" && !strings.Contains(strings.ToLower(v.Title), search) &&
 			(v.Note == nil || !strings.Contains(strings.ToLower(*v.Note), search)) {
 			continue
@@ -135,7 +140,7 @@ func (a *app) runLs(ctx context.Context, o *lsOpts) error {
 	st := a.state()
 	rows := make([]state.Row, len(kept))
 	for i, v := range kept {
-		rows[i] = state.Row{ID: v.ID, ListID: v.ListID}
+		rows[i] = state.Row{ID: v.ID, ListID: v.ListID, Title: v.Title}
 	}
 	if a.out.JSON {
 		// Don't renumber from agent calls: it would shift a human's row numbers.
@@ -149,7 +154,7 @@ func (a *app) runLs(ctx context.Context, o *lsOpts) error {
 	if o.allLists {
 		heading = "all lists"
 	}
-	filtered := o.done || o.important || o.dueBy != "" || o.search != ""
+	filtered := o.done || o.important || o.dueBy != "" || o.search != "" || o.tag != ""
 	return a.out.Result(kept, func(w io.Writer) { printTaskTable(w, kept, heading, o.allLists, filtered, a) })
 }
 
@@ -233,6 +238,10 @@ func printTaskTable(w io.Writer, ts []TaskView, heading string, showList, filter
 	st := a.out.Style
 	now := a.now()
 	today := now.Format(dates.Layout)
+	anyTags := false
+	for _, t := range ts {
+		anyTags = anyTags || len(t.Categories) > 0
+	}
 	rows := make([][]output.Cell, len(ts))
 	for i, t := range ts {
 		box := "[ ]"
@@ -273,6 +282,13 @@ func printTaskTable(w io.Writer, ts []TaskView, heading string, showList, filter
 		}
 		if showList {
 			row = append(row, output.Cell{Text: t.List, Style: st.Cyan})
+		}
+		if anyTags {
+			tags := ""
+			if len(t.Categories) > 0 {
+				tags = "#" + strings.Join(t.Categories, " #")
+			}
+			row = append(row, output.Cell{Text: tags, Style: st.Dim})
 		}
 		rows[i] = row
 	}
