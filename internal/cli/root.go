@@ -3,10 +3,13 @@ package cli
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"os/signal"
 	"slices"
+	"strings"
 	"syscall"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -15,6 +18,8 @@ import (
 	"microsoft-todo-cli/internal/config"
 	"microsoft-todo-cli/internal/graph"
 	"microsoft-todo-cli/internal/output"
+	"microsoft-todo-cli/internal/resolve"
+	"microsoft-todo-cli/internal/state"
 )
 
 // Set at build time via -ldflags "-X microsoft-todo-cli/internal/cli.version=...".
@@ -24,14 +29,125 @@ var version = "dev"
 type app struct {
 	out  *output.Printer
 	json bool
+
+	// Overridable in tests.
+	newGraph func() (*graph.Client, error)
+	clock    func() time.Time
+
+	cfg *config.Config
+	st  *state.State
+}
+
+func (a *app) now() time.Time {
+	if a.clock != nil {
+		return a.clock()
+	}
+	return time.Now()
+}
+
+func (a *app) config() (*config.Config, error) {
+	if a.cfg == nil {
+		c, err := config.Load()
+		if err != nil {
+			return nil, apperr.Wrap(apperr.CodeError, err, "loading config")
+		}
+		a.cfg = c
+	}
+	return a.cfg, nil
+}
+
+func (a *app) state() *state.State {
+	if a.st == nil {
+		a.st = state.Load()
+	}
+	return a.st
+}
+
+// resolveList finds a list by reference, falling back to the configured default.
+func (a *app) resolveList(lists []graph.TaskList, ref string) (*graph.TaskList, error) {
+	cfg, err := a.config()
+	if err != nil {
+		return nil, err
+	}
+	return resolve.List(lists, ref, cfg.DefaultList)
+}
+
+// findTask resolves a task reference and fetches the task. The list is, in order:
+// --list if given, the list cached for that task, or the default list.
+func (a *app) findTask(ctx context.Context, g *graph.Client, ref, listRef string) (*graph.Task, *graph.TaskList, error) {
+	st := a.state()
+	tr, err := resolve.Task(ref, st)
+	if err != nil {
+		return nil, nil, err
+	}
+	lists, err := g.Lists(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	// Candidate lists, in the order to try them.
+	var candidates []*graph.TaskList
+	switch {
+	case listRef != "":
+		l, err := a.resolveList(lists, listRef)
+		if err != nil {
+			return nil, nil, err
+		}
+		candidates = []*graph.TaskList{l}
+	case tr.ListID != "":
+		for i := range lists {
+			if lists[i].ID == tr.ListID {
+				candidates = []*graph.TaskList{&lists[i]}
+			}
+		}
+		if candidates == nil {
+			st.Forget(tr.ID)
+			_ = st.Save()
+			return nil, nil, apperr.New(apperr.CodeNotFound, "the list task %q was in no longer exists", ref)
+		}
+	default:
+		// Unknown ID: default list first, then every other list.
+		if def, err := a.resolveList(lists, ""); err == nil {
+			candidates = append(candidates, def)
+		}
+		for i := range lists {
+			if len(candidates) == 0 || lists[i].ID != candidates[0].ID {
+				candidates = append(candidates, &lists[i])
+			}
+		}
+	}
+
+	var t *graph.Task
+	var list *graph.TaskList
+	for _, c := range candidates {
+		t, err = g.Task(ctx, c.ID, tr.ID)
+		if err == nil {
+			list = c
+			break
+		}
+		if !isMissing(err) {
+			return nil, nil, err
+		}
+	}
+	if list == nil {
+		st.Forget(tr.ID)
+		_ = st.Save()
+		where := "any list"
+		if len(candidates) == 1 {
+			where = fmt.Sprintf("list %q", candidates[0].DisplayName)
+		}
+		return nil, nil, apperr.New(apperr.CodeNotFound, "task %q not found in %s", ref, where)
+	}
+	st.Remember([]state.Row{{ID: t.ID, ListID: list.ID}})
+	_ = st.Save()
+	return t, list, nil
 }
 
 // authenticator builds an Authenticator from config, failing with a clear
 // config_missing error when no client ID is set.
 func (a *app) authenticator() (*auth.Authenticator, error) {
-	cfg, err := config.Load()
+	cfg, err := a.config()
 	if err != nil {
-		return nil, apperr.Wrap(apperr.CodeError, err, "loading config")
+		return nil, err
 	}
 	if cfg.ClientID == "" {
 		return nil, apperr.New(apperr.CodeConfigMissing,
@@ -46,6 +162,9 @@ func (a *app) authenticator() (*auth.Authenticator, error) {
 
 // graph returns a Graph client authenticated with the cached session.
 func (a *app) graph() (*graph.Client, error) {
+	if a.newGraph != nil {
+		return a.newGraph()
+	}
 	au, err := a.authenticator()
 	if err != nil {
 		return nil, err
@@ -77,6 +196,10 @@ func newRootCmd(a *app) *cobra.Command {
 		newLogoutCmd(a),
 		newWhoamiCmd(a),
 		newConfigCmd(a),
+		newListsCmd(a),
+		newLsCmd(a),
+		newShowCmd(a),
+		newAPICmd(a),
 	)
 	return root
 }
@@ -99,4 +222,11 @@ func Execute() int {
 		return a.out.Error(err)
 	}
 	return apperr.ExitOK
+}
+
+// isMissing reports whether a Graph error means the task isn't in that list.
+// Graph answers 400 (not 404) for an ID that belongs to another list or isn't an ID.
+func isMissing(err error) bool {
+	e := apperr.From(err)
+	return e.Code == apperr.CodeNotFound || strings.Contains(e.Error(), "graph 400")
 }

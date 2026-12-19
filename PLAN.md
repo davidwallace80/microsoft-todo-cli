@@ -15,6 +15,8 @@ A Go CLI (`todo`) for Microsoft To Do, used by humans **and by AI agents**
 | Scopes      | `Tasks.ReadWrite`, `User.Read`, `offline_access` |
 | Token cache | `~/.config/microsoft-todo-cli/token.json`, mode 0600 |
 | Config      | `~/.config/microsoft-todo-cli/config.toml` (`client_id`, `default_list`); env overrides `TODO_CLIENT_ID`, `TODO_LIST` |
+| Client ID   | Built-in default (`config.DefaultClientID`, the project's own registration); override via config/env/`--client-id` |
+| Local cache | `~/.cache/microsoft-todo-cli/state.json`: last `ls` row numbers + task→list index (`TODO_CACHE_DIR` overrides) |
 
 ### Azure app registration (one-time, manual)
 - Entra admin center → App registrations → New.
@@ -38,12 +40,18 @@ These are the rules agents depend on; humans get nice defaults on top.
    - Stable field names (snake_case), ISO-8601 dates, `null` rather than missing keys.
    - Writes echo the resulting object(s), so agents get the ID back from `add`.
 3. **Stable references.** JSON always includes the full Graph `id` and `list_id`.
-   Commands accept a full ID, a unique ID prefix, or a row number from the last
-   `ls` (meant for humans; stateful, so agents should use IDs).
+   Commands accept a full task ID or a row number from the last human `ls`.
+   (ID prefixes are useless: all IDs in an account share a ~70-char prefix.)
+   Row numbers are stateful, so agents should use IDs; `ls --json` never
+   renumbers rows, so agent calls can't shift a human's numbering.
+   An unknown ID is looked up in `--list`, else its remembered list, else the
+   default list and then every other list.
    Lists are matched by ID, exact name, or a unique case-insensitive prefix.
    An ambiguous match is an error (exit 5) listing the candidates; it never guesses.
 4. **Exit codes:** 0 ok · 1 error · 2 usage · 3 auth required · 4 not found ·
    5 ambiguous · 6 Graph throttled/unavailable (after retries).
+   Error codes: `error`, `usage`, `config_missing`, `config_invalid` (app
+   registration rejected), `auth_required`, `not_found`, `ambiguous`, `unavailable`.
 5. **Safe retries.** `add --if-missing` returns the existing open task with the
    same title in that list instead of creating a duplicate. `done` on a task
    that's already done succeeds and changes nothing.
@@ -60,8 +68,10 @@ These are the rules agents depend on; humans get nice defaults on top.
 ```
 todo login | logout | whoami
 todo lists [--json]
-todo ls [list] [--all|--done] [--important] [--due-before DATE] [--search TEXT] [--limit N] [--json]
-todo show <ref> [--json]
+todo ls [list] [-A|--all-lists] [--all|--done] [--important] [--due-by DATE] [--search TEXT] [--limit N] [--json]
+todo show <ref> [-l list] [--json]            # includes "steps"
+todo api [-X METHOD] [-d JSON|@-] <path>       # raw Graph escape hatch
+todo config get|set|unset|path
 todo add "title" [-l list] [--due DATE] [--important] [--note TEXT] [--if-missing] [--json]
 todo add --stdin [-l list] [--json]
 todo edit <ref> [--title ..] [--due DATE|none] [--important=bool] [--note ..] [--json]
@@ -72,18 +82,30 @@ todo agent-help
 todo completion bash|zsh|fish
 ```
 
-DATE accepts `today`, `tomorrow`, weekday names (`mon`), `+3d`/`+2w`, and `YYYY-MM-DD`.
-Dates are interpreted in the local timezone and sent as Graph `dateTimeTimeZone`.
+DATE accepts `today`, `tomorrow`, `yesterday`, weekday names (`mon`; the next such
+day, today included), `+3d`/`+2w`, and `YYYY-MM-DD`.
+
+To Do stores a due date as local midnight converted to UTC (due 20 Dec in Sydney
+comes back as `2026-12-19T13:00:00` UTC), so due dates are converted to the local
+zone before taking the date. Completion dates come back as midnight UTC, date only.
+
+`ls` sorting: open tasks by due date (undated last), important first, then oldest
+created; completed tasks after, newest completion first.
 
 ### JSON task shape
 ```json
 {
   "id": "AQMk...", "list_id": "AQMk...", "list": "Groceries",
   "title": "Buy milk", "status": "notStarted", "completed": false,
-  "important": false, "due": "2026-12-20", "note": null,
-  "created": "2026-12-19T09:30:00Z", "modified": "2026-12-19T09:30:00Z",
-  "completed_at": null
+  "important": false, "due": "2026-12-20", "completed_date": null,
+  "reminder": null, "recurring": false, "note": null, "categories": [],
+  "created": "2026-12-19T09:30:00Z", "modified": "2026-12-19T09:30:00Z"
 }
+```
+`show` adds `"steps": [{"id", "title", "checked"}]`. Lists:
+```json
+{"id": "...", "name": "Tasks", "kind": "default|flagged_emails|custom",
+ "is_default": true, "is_owner": true, "is_shared": false}
 ```
 
 ## Layout
@@ -94,8 +116,8 @@ internal/
   auth/     MSAL device code flow, file token cache, silent refresh
   graph/    HTTP client, retries/paging, types, list & task endpoints
   config/   config file + env
-  resolve/  ref → ID resolution (ID, prefix, row number), list matching
-  cache/    last-ls row map, list name cache
+  resolve/  ref → ID resolution (ID or row number), list matching
+  state/    last-ls row map, task→list index
   dates/    due date parsing
   output/   table / plain / JSON renderers, error envelope, exit codes
   cli/      Cobra commands
@@ -104,9 +126,9 @@ skills/microsoft-todo/SKILL.md
 
 ## Phases
 
-1. **Scaffold:** install Go, `git init`, `go mod init`, Cobra, Makefile (`build`, `test`, `lint`, `install`), `.gitignore`.
-2. **Auth:** `login`, `logout`, `whoami`, silent refresh, exit code 3 path.
-3. **Read:** `lists`, `ls`, `show`, output layer (`--json`, error envelope), ref resolution.
+1. ✅ **Scaffold:** install Go, `git init`, `go mod init`, Cobra, Makefile (`build`, `test`, `lint`, `install`), `.gitignore`.
+2. ✅ **Auth:** `login`, `logout`, `whoami`, silent refresh, exit code 3 path.
+3. ✅ **Read:** `lists`, `ls`, `show`, output layer (`--json`, error envelope), ref resolution.
 4. **Write:** `add` (incl. `--if-missing`, `--stdin`), `edit`, `done`, `undo`, `rm`.
 5. **Agent polish:** `agent-help`, Claude Code skill, retry/backoff, completion.
 6. **Later:** steps (checklist items), recurrence, reminders, delta sync/offline cache, TUI.

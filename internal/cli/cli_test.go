@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+	"time"
 
 	"microsoft-todo-cli/internal/apperr"
 	"microsoft-todo-cli/internal/config"
@@ -15,6 +16,16 @@ import (
 // run executes the CLI in-process and returns stdout, stderr and exit code.
 func run(t *testing.T, args ...string) (string, string, int) {
 	t.Helper()
+	return runWith(t, nil, args...)
+}
+
+var sydney, _ = time.LoadLocation("Australia/Sydney")
+
+// testNow is Saturday 2026-12-19, 10:00 in Sydney.
+var testNow = time.Date(2026, 12, 19, 10, 0, 0, 0, sydney)
+
+func runWith(t *testing.T, setup func(*app), args ...string) (string, string, int) {
+	t.Helper()
 	var out, errb bytes.Buffer
 	jsonMode := false
 	for _, a := range args {
@@ -22,7 +33,10 @@ func run(t *testing.T, args ...string) (string, string, int) {
 			jsonMode = true
 		}
 	}
-	a := &app{out: &output.Printer{JSON: jsonMode, Out: &out, Err: &errb}}
+	a := &app{out: &output.Printer{JSON: jsonMode, Out: &out, Err: &errb}, clock: func() time.Time { return testNow }}
+	if setup != nil {
+		setup(a)
+	}
 	root := newRootCmd(a)
 	root.SetArgs(args)
 	root.SetOut(&out)
@@ -39,6 +53,7 @@ func run(t *testing.T, args ...string) (string, string, int) {
 
 func isolate(t *testing.T) {
 	t.Setenv("TODO_CONFIG_DIR", t.TempDir())
+	t.Setenv("TODO_CACHE_DIR", t.TempDir())
 	t.Setenv("TODO_CLIENT_ID", "")
 	t.Setenv("TODO_LIST", "")
 	t.Setenv("TODO_OUTPUT", "")
