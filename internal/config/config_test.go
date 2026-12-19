@@ -12,7 +12,7 @@ func TestSaveLoadAndEnvOverride(t *testing.T) {
 	t.Setenv("TODO_LIST", "")
 
 	c, err := Load()
-	if err != nil || c.ClientID != "" {
+	if err != nil || c.ClientID != DefaultClientID {
 		t.Fatalf("empty load: %+v %v", c, err)
 	}
 	if err := Save(&Config{ClientID: "abc", DefaultList: "Tasks"}); err != nil {

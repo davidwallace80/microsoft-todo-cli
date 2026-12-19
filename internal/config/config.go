@@ -15,6 +15,12 @@ import (
 
 const appName = "microsoft-todo-cli"
 
+// DefaultClientID is the project's own Azure app registration ("microsoft-todo-cli",
+// personal Microsoft accounts only, public client). It is a public identifier, not a
+// secret. Override it with client_id in the config file or TODO_CLIENT_ID to use your
+// own registration; forks can blank it to require one.
+const DefaultClientID = "08a14920-f14c-4e2d-a37c-b11ba2049038"
+
 // Config is the persisted configuration.
 type Config struct {
 	ClientID    string `toml:"client_id"`
@@ -84,6 +90,9 @@ func Load() (*Config, error) {
 		if v := os.Getenv(k.Env); v != "" {
 			*k.Ptr(c) = v
 		}
+	}
+	if c.ClientID == "" {
+		c.ClientID = DefaultClientID
 	}
 	return c, nil
 }

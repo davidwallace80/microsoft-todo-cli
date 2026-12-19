@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"microsoft-todo-cli/internal/apperr"
+	"microsoft-todo-cli/internal/config"
 	"microsoft-todo-cli/internal/output"
 )
 
@@ -54,23 +55,14 @@ func errorCode(t *testing.T, stderr string) string {
 	return env.Error.Code
 }
 
-func TestWhoamiWithoutClientID(t *testing.T) {
-	isolate(t)
+func TestWhoamiNotLoggedIn(t *testing.T) {
+	isolate(t) // no client_id set: the built-in default is used
 	stdout, stderr, code := run(t, "whoami", "--json")
-	if code != apperr.ExitError || errorCode(t, stderr) != apperr.CodeConfigMissing {
+	if code != apperr.ExitAuthRequired || errorCode(t, stderr) != apperr.CodeAuthRequired {
 		t.Errorf("code=%d stderr=%q", code, stderr)
 	}
 	if stdout != "" {
 		t.Errorf("stdout should be empty, got %q", stdout)
-	}
-}
-
-func TestWhoamiNotLoggedIn(t *testing.T) {
-	isolate(t)
-	t.Setenv("TODO_CLIENT_ID", "00000000-0000-0000-0000-000000000000")
-	_, stderr, code := run(t, "whoami", "--json")
-	if code != apperr.ExitAuthRequired || errorCode(t, stderr) != apperr.CodeAuthRequired {
-		t.Errorf("code=%d stderr=%q", code, stderr)
 	}
 }
 
@@ -101,7 +93,7 @@ func TestConfigSetGet(t *testing.T) {
 	if err := json.Unmarshal([]byte(stdout), &got); err != nil {
 		t.Fatal(err)
 	}
-	if got["default_list"] != "Groceries" || got["client_id"] != "" {
+	if got["default_list"] != "Groceries" || got["client_id"] != config.DefaultClientID {
 		t.Errorf("got %v", got)
 	}
 }
