@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -44,49 +45,62 @@ func newShowCmd(a *app) *cobra.Command {
 
 func printTask(w io.Writer, v TaskView, a *app) {
 	now := a.now()
+	st := a.out.Style
 	box := "[ ]"
 	if v.Completed {
 		box = "[x]"
 	}
-	fmt.Fprintf(w, "%s %s\n", box, v.Title)
-	field := func(k, val string) { fmt.Fprintf(w, "  %-10s %s\n", k+":", val) }
+	fmt.Fprintf(w, "%s %s\n", box, st.Bold(v.Title))
+	field := func(k, val string) { fmt.Fprintf(w, "  %s %s\n", st.Dim(fmt.Sprintf("%-10s", k+":")), val) }
 	field("List", v.List)
 	field("Status", humanStatus(v.Status))
 	if v.Important {
-		field("Important", "yes")
+		field("Important", st.Bold("yes"))
 	}
 	if v.Due != nil {
-		field("Due", fmt.Sprintf("%s (%s)", dates.Human(*v.Due, now), *v.Due))
+		due := fmt.Sprintf("%s (%s)", dates.Human(*v.Due, now), *v.Due)
+		today := now.Format(dates.Layout)
+		switch {
+		case !v.Completed && *v.Due < today:
+			due = st.Red(due + " overdue")
+		case !v.Completed && *v.Due == today:
+			due = st.Yellow(due)
+		}
+		field("Due", due)
 	}
 	if v.CompletedDate != nil {
 		field("Completed", *v.CompletedDate)
 	}
 	if v.Reminder != nil {
-		field("Reminder", *v.Reminder)
+		field("Reminder", humanReminder(*v.Reminder, now))
 	}
-	if v.Recurring {
-		field("Repeats", "yes")
+	if v.Repeat != nil {
+		field("Repeats", *v.Repeat)
 	}
 	if len(v.Categories) > 0 {
 		field("Categories", strings.Join(v.Categories, ", "))
 	}
 	if v.Note != nil {
-		fmt.Fprintln(w, "  Note:")
+		fmt.Fprintln(w, "  "+st.Dim("Note:"))
 		for _, line := range strings.Split(*v.Note, "\n") {
 			fmt.Fprintf(w, "    %s\n", line)
 		}
 	}
 	if v.Steps != nil && len(*v.Steps) > 0 {
-		fmt.Fprintln(w, "  Steps:")
-		for _, s := range *v.Steps {
+		fmt.Fprintln(w, "  "+st.Dim("Steps:"))
+		for i, s := range *v.Steps {
 			mark := "[ ]"
 			if s.Checked {
 				mark = "[x]"
 			}
-			fmt.Fprintf(w, "    %s %s\n", mark, s.Title)
+			title := s.Title
+			if s.Checked {
+				title = st.Dim(title)
+			}
+			fmt.Fprintf(w, "    %d. %s %s\n", i+1, mark, title)
 		}
 	}
-	field("ID", v.ID)
+	field("ID", st.Dim(v.ID))
 }
 
 func humanStatus(s string) string {
@@ -99,4 +113,14 @@ func humanStatus(s string) string {
 		return "waiting on others"
 	}
 	return s
+}
+
+// humanReminder shows an RFC 3339 reminder as "tomorrow 9:00am" or "Fri 26 Dec 2:30pm".
+func humanReminder(rfc string, now time.Time) string {
+	t, err := time.Parse(time.RFC3339, rfc)
+	if err != nil {
+		return rfc
+	}
+	t = t.In(now.Location())
+	return dates.Human(t.Format(dates.Layout), now) + " " + strings.ToLower(t.Format("3:04PM"))
 }

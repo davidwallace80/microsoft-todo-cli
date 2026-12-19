@@ -124,8 +124,12 @@ func withFake(t *testing.T, f *fakeGraph) func(*app) {
 
 // write handles POST/PATCH/DELETE on tasks.
 func (f *fakeGraph) write(w http.ResponseWriter, method string, parts []string, body []byte) {
-	if len(parts) < 5 {
-		w.WriteHeader(http.StatusBadRequest)
+	if len(parts) <= 4 {
+		f.writeList(w, method, parts, body)
+		return
+	}
+	if len(parts) >= 7 && parts[6] == "checklistItems" {
+		f.writeStep(w, method, parts, body)
 		return
 	}
 	listID := parts[3]
@@ -143,6 +147,9 @@ func (f *fakeGraph) write(w http.ResponseWriter, method string, parts []string, 
 		Importance  *string                 `json:"importance"`
 		Body        *graph.ItemBody         `json:"body"`
 		DueDateTime *graph.DateTimeTimeZone `json:"dueDateTime"`
+		Reminder    *graph.DateTimeTimeZone `json:"reminderDateTime"`
+		ReminderOn  *bool                   `json:"isReminderOn"`
+		Recurrence  *graph.Recurrence       `json:"recurrence"`
 	}
 	json.Unmarshal(body, &patch)
 	var raw map[string]json.RawMessage
@@ -159,6 +166,15 @@ func (f *fakeGraph) write(w http.ResponseWriter, method string, parts []string, 
 		}
 		if _, ok := raw["dueDateTime"]; ok {
 			t.DueDateTime = patch.DueDateTime // null clears
+		}
+		if _, ok := raw["reminderDateTime"]; ok {
+			t.ReminderDateTime = patch.Reminder
+		}
+		if patch.ReminderOn != nil {
+			t.IsReminderOn = *patch.ReminderOn
+		}
+		if _, ok := raw["recurrence"]; ok {
+			t.Recurrence = patch.Recurrence
 		}
 		if patch.Status != nil {
 			t.Status = *patch.Status
@@ -206,4 +222,95 @@ func (f *fakeGraph) writes() []string {
 		}
 	}
 	return out
+}
+
+// writeList handles POST /me/todo/lists and PATCH/DELETE /me/todo/lists/{id}.
+func (f *fakeGraph) writeList(w http.ResponseWriter, method string, parts []string, body []byte) {
+	var in struct {
+		DisplayName string `json:"displayName"`
+	}
+	json.Unmarshal(body, &in)
+	switch {
+	case method == http.MethodPost && len(parts) == 3:
+		f.nextID++
+		l := graph.TaskList{ID: fmt.Sprintf("L-new%d", f.nextID), DisplayName: in.DisplayName, WellknownListName: "none", IsOwner: true}
+		f.lists = append(f.lists, l)
+		w.WriteHeader(http.StatusCreated)
+		json.NewEncoder(w).Encode(l)
+		return
+	case len(parts) == 4:
+		for i, l := range f.lists {
+			if l.ID != parts[3] {
+				continue
+			}
+			if method == http.MethodPatch {
+				f.lists[i].DisplayName = in.DisplayName
+				json.NewEncoder(w).Encode(f.lists[i])
+			} else {
+				f.lists = append(f.lists[:i], f.lists[i+1:]...)
+				delete(f.tasks, l.ID)
+				w.WriteHeader(http.StatusNoContent)
+			}
+			return
+		}
+		w.WriteHeader(http.StatusNotFound)
+		return
+	}
+	w.WriteHeader(http.StatusBadRequest)
+}
+
+// writeStep handles POST/PATCH/DELETE on a task's checklistItems.
+func (f *fakeGraph) writeStep(w http.ResponseWriter, method string, parts []string, body []byte) {
+	taskID := parts[5]
+	var in struct {
+		DisplayName *string `json:"displayName"`
+		IsChecked   *bool   `json:"isChecked"`
+	}
+	json.Unmarshal(body, &in)
+	items := f.steps[taskID]
+	switch {
+	case method == http.MethodPost && len(parts) == 7:
+		f.nextID++
+		it := graph.ChecklistItem{ID: fmt.Sprintf("S-new%d", f.nextID)}
+		if in.DisplayName != nil {
+			it.DisplayName = *in.DisplayName
+		}
+		f.steps[taskID] = append(items, it)
+		w.WriteHeader(http.StatusCreated)
+		json.NewEncoder(w).Encode(it)
+		return
+	case len(parts) == 8:
+		for i, it := range items {
+			if it.ID != parts[7] {
+				continue
+			}
+			if method == http.MethodPatch {
+				if in.DisplayName != nil {
+					items[i].DisplayName = *in.DisplayName
+				}
+				if in.IsChecked != nil {
+					items[i].IsChecked = *in.IsChecked
+				}
+				json.NewEncoder(w).Encode(items[i])
+			} else {
+				f.steps[taskID] = append(items[:i], items[i+1:]...)
+				w.WriteHeader(http.StatusNoContent)
+			}
+			return
+		}
+		w.WriteHeader(http.StatusNotFound)
+		return
+	}
+	w.WriteHeader(http.StatusBadRequest)
+}
+
+// body returns the n-th write request body decoded as JSON.
+func (f *fakeGraph) body(t *testing.T, n int) map[string]any {
+	t.Helper()
+	var m map[string]any
+	if n >= len(f.bodies) {
+		t.Fatalf("only %d write(s): %v", len(f.bodies), f.writes())
+	}
+	json.Unmarshal([]byte(f.bodies[n]), &m)
+	return m
 }

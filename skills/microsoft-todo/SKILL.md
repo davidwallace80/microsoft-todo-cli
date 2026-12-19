@@ -22,6 +22,8 @@ reference: rules, every command and flag, JSON shapes and exit codes.
   in their own terminal (it needs a browser). Don't run it yourself.
 - Refer to tasks by the `id` in JSON output, not by row numbers.
 - Use `todo add ... --if-missing` so a retried add can't create a duplicate.
+- `todo lists rm` deletes a whole list with its tasks; only run it (with `--yes`)
+  when the user has explicitly asked to delete that list.
 - `todo rm` deletes permanently without a prompt. Only delete what the user asked
   you to delete; when in doubt, mark it done instead or ask.
 - Exit 5 (`ambiguous`): a list name matched several lists. Pick one with the user
@@ -37,6 +39,10 @@ reference: rules, every command and flag, JSON shapes and exit codes.
 | Add these to Groceries | `todo add --stdin -l groceries --json` with one JSON line per item |
 | I did X | find it with `todo ls -A --search "X" --json`, then `todo done <id> --json` |
 | Push X to next week | `todo edit <id> --due +7d --json` |
+| Remind me to X at 3pm | `todo add "X" --remind 3pm --if-missing --json` |
+| Put bins out every Tuesday | `todo add "Bins out" --repeat tue --json` |
+| Break X into steps | `todo step add <id> "step one" "step two" --json` |
+| Start a list for the trip | `todo lists add "Trip" --if-missing --json` |
 
 When you report tasks back, use plain titles and friendly dates ("tomorrow",
 "Fri 26 Dec"), not IDs.

@@ -210,6 +210,9 @@ func newRootCmd(a *app) *cobra.Command {
 		SilenceErrors: true,
 		PersistentPreRun: func(cmd *cobra.Command, _ []string) {
 			a.out.JSON = a.json
+			if a.json {
+				a.out.Style = output.Style{}
+			}
 		},
 	}
 	root.PersistentFlags().BoolVar(&a.json, "json", os.Getenv("TODO_OUTPUT") == "json",
@@ -231,6 +234,7 @@ func newRootCmd(a *app) *cobra.Command {
 		newDoneCmd(a),
 		newUndoCmd(a),
 		newRmCmd(a),
+		newStepCmd(a),
 		newAPICmd(a),
 		newAgentHelpCmd(a),
 		newSkillCmd(a),
@@ -245,7 +249,8 @@ func Execute() int {
 
 	// JSON mode must be known even if flag parsing fails, so errors are still JSON.
 	jsonMode := os.Getenv("TODO_OUTPUT") == "json" || slices.Contains(os.Args[1:], "--json")
-	a := &app{out: &output.Printer{JSON: jsonMode, Out: os.Stdout, Err: os.Stderr}}
+	a := &app{out: &output.Printer{JSON: jsonMode, Out: os.Stdout, Err: os.Stderr,
+		Style: output.Style{On: !jsonMode && output.ColorEnabled(os.Stdout)}}}
 
 	root := newRootCmd(a)
 	if err := root.ExecuteContext(ctx); err != nil {

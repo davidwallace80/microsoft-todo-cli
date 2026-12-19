@@ -62,6 +62,9 @@ func Parse(s string, now time.Time) (time.Time, error) {
 	return time.Time{}, fmt.Errorf("unrecognised date %q (use today, tomorrow, mon..sun, +3d, +2w or YYYY-MM-DD)", s)
 }
 
+// Midnight returns the start of t's day in t's location.
+func Midnight(t time.Time) time.Time { return midnight(t) }
+
 func midnight(t time.Time) time.Time {
 	y, m, d := t.Date()
 	return time.Date(y, m, d, 0, 0, 0, 0, t.Location())

@@ -32,7 +32,11 @@ Manage the user's Microsoft To Do lists and tasks. Personal Microsoft accounts.
 - Batches (done/undo/rm with several refs, add --stdin) check every ref/line first:
   if any is bad, nothing is changed.
 - rm deletes permanently with no prompt. Confirm with the user before deleting
-  anything they didn't explicitly ask to delete.
+  anything they didn't explicitly ask to delete. ` + "`lists rm`" + ` deletes a list and every
+  task in it, and refuses without --yes; its error says how many tasks would go.
+- Steps are referred to by their number in "steps" (1-based, in order) or their "id".
+- A repeating task always has a due date. Completing it makes To Do create the next
+  occurrence as a new task with a new id.
 
 ## Exit codes
 
@@ -43,6 +47,11 @@ Manage the user's Microsoft To Do lists and tasks. Personal Microsoft accounts.
 
 Input DATE: today, tomorrow, yesterday, mon..sun (next such day, today included),
 +3d, +2w, YYYY-MM-DD. Output dates are YYYY-MM-DD in the user's local time zone.
+Input DATETIME (--remind): 9am, 14:30 (next time it comes round), tomorrow 9am,
+fri 14:30, +30m, +2h, YYYY-MM-DD HH:MM. Output reminders are RFC 3339, local offset.
+REPEAT: daily, weekdays, weekly, fortnightly, monthly, yearly, every N
+days/weeks/months/years, or weekdays like "mon,thu". "none" clears due/remind/repeat
+in edit.
 
 ## JSON shapes
 
@@ -51,14 +60,17 @@ Task (ls, add, edit, done, undo; show adds "steps"; add adds "existed"):
    "status": "notStarted|inProgress|completed|waitingOnOthers|deferred",
    "completed": bool, "important": bool,
    "due": "YYYY-MM-DD"|null, "completed_date": "YYYY-MM-DD"|null,
-   "reminder": RFC3339|null, "recurring": bool, "note": string|null,
+   "reminder": RFC3339|null, "recurring": bool, "repeat": string|null,
+   "note": string|null,
    "categories": [string], "created": RFC3339, "modified": RFC3339,
    "steps": [{"id", "title", "checked": bool}]}
 List (lists):
   {"id", "name", "kind": "default|flagged_emails|custom", "is_default": bool,
    "is_owner": bool, "is_shared": bool}
 Deleted (rm): {"id", "list_id", "list", "title", "deleted": true}
-ls, done, undo, rm and add --stdin return arrays; show, add and edit return one object.
+Deleted list (lists rm): {"id", "name", "deleted": true, "tasks": N}
+ls, done, undo, rm and add --stdin return arrays; show, add, edit, step * and
+lists add/rename return one object (step commands return the task with "steps").
 
 ## Recipes
 
@@ -68,6 +80,10 @@ ls, done, undo, rm and add --stdin return arrays; show, add and edit return one 
   todo ls work --search invoice --all --json     # search a list, incl. completed
   todo add "Call dentist" --due fri --if-missing --json
   todo add "Buy milk" -l groceries --json
+  todo add "Bins out" --due tue --repeat weekly --remind "mon 7pm" --json
+  todo add "Pack" --step passport --step charger --json
+  todo step check <id> 1 2 --json                # tick steps 1 and 2
+  todo lists add "Holiday" --if-missing --json
   printf '%s\n' '{"title":"a","due":"+2d"}' '{"title":"b","list":"Work"}' | todo add --stdin --json
   todo edit <id> --due none --note "updated note" --json
   todo done <id> <id> --json

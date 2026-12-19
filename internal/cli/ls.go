@@ -5,15 +5,16 @@ import (
 	"fmt"
 	"io"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
-	"text/tabwriter"
 
 	"github.com/spf13/cobra"
 
 	"github.com/davidwallace80/microsoft-todo-cli/internal/apperr"
 	"github.com/davidwallace80/microsoft-todo-cli/internal/dates"
 	"github.com/davidwallace80/microsoft-todo-cli/internal/graph"
+	"github.com/davidwallace80/microsoft-todo-cli/internal/output"
 	"github.com/davidwallace80/microsoft-todo-cli/internal/state"
 )
 
@@ -229,30 +230,51 @@ func printTaskTable(w io.Writer, ts []TaskView, heading string, showList, filter
 		}
 		return
 	}
+	st := a.out.Style
 	now := a.now()
 	today := now.Format(dates.Layout)
-	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
+	rows := make([][]output.Cell, len(ts))
 	for i, t := range ts {
 		box := "[ ]"
 		if t.Completed {
 			box = "[x]"
 		}
-		title := t.Title
+		title := box + " " + t.Title
 		if t.Important {
 			title += " !"
 		}
-		when := ""
+		if t.Repeat != nil {
+			title += " ↻"
+		}
+		titleStyle := (func(string) string)(nil)
+		switch {
+		case t.Completed:
+			titleStyle = st.Dim
+		case t.Important:
+			titleStyle = st.Bold
+		}
+		when, whenStyle := "", (func(string) string)(nil)
 		if t.Due != nil {
 			when = dates.Human(*t.Due, now)
-			if !t.Completed && *t.Due < today {
+			switch {
+			case t.Completed:
+				whenStyle = st.Dim
+			case *t.Due < today:
 				when += " (overdue)"
+				whenStyle = st.Red
+			case *t.Due == today:
+				whenStyle = st.Yellow
 			}
 		}
-		if showList {
-			fmt.Fprintf(tw, "%d\t%s %s\t%s\t%s\n", i+1, box, title, when, t.List)
-		} else {
-			fmt.Fprintf(tw, "%d\t%s %s\t%s\n", i+1, box, title, when)
+		row := []output.Cell{
+			{Text: strconv.Itoa(i + 1), Style: st.Dim},
+			{Text: title, Style: titleStyle},
+			{Text: when, Style: whenStyle},
 		}
+		if showList {
+			row = append(row, output.Cell{Text: t.List, Style: st.Cyan})
+		}
+		rows[i] = row
 	}
-	tw.Flush()
+	output.Table(w, rows)
 }

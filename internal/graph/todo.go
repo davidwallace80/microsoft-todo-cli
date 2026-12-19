@@ -42,7 +42,30 @@ type Task struct {
 	Body                 *ItemBody         `json:"body"`
 	Categories           []string          `json:"categories"`
 	HasAttachments       bool              `json:"hasAttachments"`
-	Recurrence           json.RawMessage   `json:"recurrence"`
+	Recurrence           *Recurrence       `json:"recurrence"`
+}
+
+// Recurrence is Graph's patternedRecurrence.
+type Recurrence struct {
+	Pattern RecurrencePattern `json:"pattern"`
+	Range   RecurrenceRange   `json:"range"`
+}
+
+// RecurrencePattern says how often a task repeats.
+type RecurrencePattern struct {
+	Type           string   `json:"type"` // daily | weekly | absoluteMonthly | relativeMonthly | absoluteYearly | relativeYearly
+	Interval       int      `json:"interval"`
+	DaysOfWeek     []string `json:"daysOfWeek,omitempty"` // sunday..saturday
+	DayOfMonth     int      `json:"dayOfMonth,omitempty"`
+	Month          int      `json:"month,omitempty"`
+	FirstDayOfWeek string   `json:"firstDayOfWeek,omitempty"`
+	Index          string   `json:"index,omitempty"` // first..last, for relative patterns
+}
+
+// RecurrenceRange says when repeating starts and ends.
+type RecurrenceRange struct {
+	Type      string `json:"type"` // noEnd | endDate | numbered
+	StartDate string `json:"startDate"`
 }
 
 // ChecklistItem is a step within a task.
@@ -134,12 +157,16 @@ func itoa(n int) string {
 
 // TaskInput is a partial task for create/update. Nil fields are left alone.
 type TaskInput struct {
-	Title      *string
-	Status     *string // notStarted | completed | ...
-	Importance *string // normal | high
-	Note       *string // "" clears the note
-	Due        *DateTimeTimeZone
-	ClearDue   bool
+	Title           *string
+	Status          *string // notStarted | completed | ...
+	Importance      *string // normal | high
+	Note            *string // "" clears the note
+	Due             *DateTimeTimeZone
+	ClearDue        bool
+	Reminder        *DateTimeTimeZone // sets isReminderOn too
+	ClearReminder   bool
+	Recurrence      *Recurrence
+	ClearRecurrence bool
 }
 
 func (in TaskInput) body() map[string]any {
@@ -160,6 +187,18 @@ func (in TaskInput) body() map[string]any {
 		b["dueDateTime"] = in.Due
 	} else if in.ClearDue {
 		b["dueDateTime"] = nil
+	}
+	if in.Reminder != nil {
+		b["reminderDateTime"] = in.Reminder
+		b["isReminderOn"] = true
+	} else if in.ClearReminder {
+		b["reminderDateTime"] = nil
+		b["isReminderOn"] = false
+	}
+	if in.Recurrence != nil {
+		b["recurrence"] = in.Recurrence
+	} else if in.ClearRecurrence {
+		b["recurrence"] = nil
 	}
 	return b
 }
@@ -207,4 +246,57 @@ func (c *Client) CreateList(ctx context.Context, name string) (*TaskList, error)
 // DeleteList removes a task list and all its tasks.
 func (c *Client) DeleteList(ctx context.Context, listID string) error {
 	return c.do(ctx, "DELETE", "/me/todo/lists/"+url.PathEscape(listID), nil, nil)
+}
+
+func stepPath(listID, taskID, stepID string) string {
+	p := taskPath(listID, taskID) + "/checklistItems"
+	if stepID != "" {
+		p += "/" + url.PathEscape(stepID)
+	}
+	return p
+}
+
+// CreateChecklistItem adds a step to a task.
+func (c *Client) CreateChecklistItem(ctx context.Context, listID, taskID, title string) (*ChecklistItem, error) {
+	var item ChecklistItem
+	if err := c.do(ctx, "POST", stepPath(listID, taskID, ""), map[string]any{"displayName": title}, &item); err != nil {
+		return nil, err
+	}
+	return &item, nil
+}
+
+// StepInput is a partial step update. Nil fields are left alone.
+type StepInput struct {
+	Title   *string
+	Checked *bool
+}
+
+// UpdateChecklistItem changes a step.
+func (c *Client) UpdateChecklistItem(ctx context.Context, listID, taskID, stepID string, in StepInput) (*ChecklistItem, error) {
+	b := map[string]any{}
+	if in.Title != nil {
+		b["displayName"] = *in.Title
+	}
+	if in.Checked != nil {
+		b["isChecked"] = *in.Checked
+	}
+	var item ChecklistItem
+	if err := c.do(ctx, "PATCH", stepPath(listID, taskID, stepID), b, &item); err != nil {
+		return nil, err
+	}
+	return &item, nil
+}
+
+// DeleteChecklistItem removes a step.
+func (c *Client) DeleteChecklistItem(ctx context.Context, listID, taskID, stepID string) error {
+	return c.do(ctx, "DELETE", stepPath(listID, taskID, stepID), nil, nil)
+}
+
+// RenameList changes a list's name.
+func (c *Client) RenameList(ctx context.Context, listID, name string) (*TaskList, error) {
+	var l TaskList
+	if err := c.do(ctx, "PATCH", "/me/todo/lists/"+url.PathEscape(listID), map[string]string{"displayName": name}, &l); err != nil {
+		return nil, err
+	}
+	return &l, nil
 }

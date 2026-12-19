@@ -1,12 +1,12 @@
 package cli
 
 import (
-	"bytes"
 	"strings"
 	"time"
 
 	"github.com/davidwallace80/microsoft-todo-cli/internal/dates"
 	"github.com/davidwallace80/microsoft-todo-cli/internal/graph"
+	"github.com/davidwallace80/microsoft-todo-cli/internal/recur"
 )
 
 // TaskView is the JSON shape of a task. Field names are part of the agent
@@ -23,6 +23,7 @@ type TaskView struct {
 	CompletedDate *string     `json:"completed_date"` // YYYY-MM-DD
 	Reminder      *string     `json:"reminder"`       // RFC 3339, local
 	Recurring     bool        `json:"recurring"`
+	Repeat        *string     `json:"repeat"` // e.g. "weekly on Mon", "every 2 days"
 	Note          *string     `json:"note"`
 	Categories    []string    `json:"categories"`
 	Created       string      `json:"created"`
@@ -67,10 +68,14 @@ func taskView(t graph.Task, l graph.TaskList, loc *time.Location) TaskView {
 		Status:     t.Status,
 		Completed:  t.Status == "completed",
 		Important:  t.Importance == "high",
-		Recurring:  len(t.Recurrence) > 0 && !bytes.Equal(t.Recurrence, []byte("null")),
+		Recurring:  t.Recurrence != nil,
 		Categories: t.Categories,
 		Created:    t.CreatedDateTime,
 		Modified:   t.LastModifiedDateTime,
+	}
+	if t.Recurrence != nil {
+		r := recur.Describe(t.Recurrence)
+		v.Repeat = &r
 	}
 	if v.Categories == nil {
 		v.Categories = []string{}

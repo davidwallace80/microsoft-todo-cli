@@ -8,12 +8,14 @@ import (
 	"io"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 
 	"github.com/davidwallace80/microsoft-todo-cli/internal/apperr"
 	"github.com/davidwallace80/microsoft-todo-cli/internal/dates"
 	"github.com/davidwallace80/microsoft-todo-cli/internal/graph"
+	"github.com/davidwallace80/microsoft-todo-cli/internal/recur"
 	"github.com/davidwallace80/microsoft-todo-cli/internal/state"
 )
 
@@ -25,11 +27,14 @@ type AddResult struct {
 
 // addSpec is one task to add, from flags or a --stdin JSON line.
 type addSpec struct {
-	Title     string  `json:"title"`
-	List      string  `json:"list"`
-	Due       string  `json:"due"`
-	Important bool    `json:"important"`
-	Note      *string `json:"note"`
+	Title     string   `json:"title"`
+	List      string   `json:"list"`
+	Due       string   `json:"due"`
+	Remind    string   `json:"remind"`
+	Repeat    string   `json:"repeat"`
+	Important bool     `json:"important"`
+	Note      *string  `json:"note"`
+	Steps     []string `json:"steps"`
 }
 
 func newAddCmd(a *app) *cobra.Command {
@@ -42,12 +47,17 @@ func newAddCmd(a *app) *cobra.Command {
 		Long: "Add a task to a list (default list unless --list is given).\n\n" +
 			"--if-missing returns an open task with the same title (case-insensitive) instead\n" +
 			"of creating a duplicate, so retries are safe. The result has \"existed\": true then.\n\n" +
+			"--repeat makes it recurring (" + recur.Help + ").\n" +
+			"A recurring task needs a due date; without --due it starts on the first matching day from today.\n\n" +
 			"--stdin reads JSON lines, one task each:\n" +
-			"  {\"title\": \"...\", \"list\": \"...\", \"due\": \"fri\", \"important\": true, \"note\": \"...\"}\n" +
+			"  {\"title\": \"...\", \"list\": \"...\", \"due\": \"fri\", \"remind\": \"fri 9am\", \"repeat\": \"weekly\",\n" +
+			"   \"important\": true, \"note\": \"...\", \"steps\": [\"...\"]}\n" +
 			"Flags apply to every line as defaults. Output is a JSON array. All lines are\n" +
 			"validated before anything is created.",
 		Example: "  todo add \"Buy milk\" -l groceries --due tomorrow\n" +
-			"  todo add \"Renew passport\" --important --note \"form at the post office\"\n" +
+			"  todo add \"Renew passport\" --important --note \"form at the post office\" --remind \"mon 9am\"\n" +
+			"  todo add \"Bins out\" --repeat weekly --due tue\n" +
+			"  todo add \"Pack for trip\" --step passport --step charger\n" +
 			"  printf '%s\\n' '{\"title\":\"a\"}' '{\"title\":\"b\",\"due\":\"+2d\"}' | todo add --stdin --json",
 		Args: func(cmd *cobra.Command, args []string) error {
 			if fromStdin && len(args) > 0 {
@@ -76,8 +86,11 @@ func newAddCmd(a *app) *cobra.Command {
 	f := cmd.Flags()
 	f.StringVarP(&spec.List, "list", "l", "", "list name or ID")
 	f.StringVarP(&spec.Due, "due", "d", "", "due date (today, tomorrow, fri, +3d, 2026-12-25)")
+	f.StringVarP(&spec.Remind, "remind", "r", "", "reminder (9am, tomorrow 9am, fri 14:30, +2h, 2026-12-25 09:00)")
+	f.StringVar(&spec.Repeat, "repeat", "", "repeat: "+recur.Help)
 	f.BoolVarP(&spec.Important, "important", "i", false, "mark as important")
 	f.StringVar(&note, "note", "", "note text")
+	f.StringArrayVar(&spec.Steps, "step", nil, "add a step (repeatable)")
 	f.BoolVar(&ifMissing, "if-missing", false, "return an existing open task with the same title instead of adding")
 	f.BoolVar(&fromStdin, "stdin", false, "read tasks as JSON lines from stdin")
 	return cmd
@@ -113,6 +126,7 @@ type plannedAdd struct {
 	list  *graph.TaskList
 	input graph.TaskInput
 	title string
+	steps []string
 }
 
 func (a *app) runAdd(ctx context.Context, specs []addSpec, ifMissing, asArray bool) error {
@@ -145,15 +159,16 @@ func (a *app) runAdd(ctx context.Context, specs []addSpec, ifMissing, asArray bo
 		if s.Important {
 			in.Importance = ptr("high")
 		}
-		if s.Due != "" {
-			day, err := dates.Parse(s.Due, a.now())
-			if err != nil {
-				return apperr.Wrap(apperr.CodeUsage, err, "%sdue", where)
-			}
-			dt, tz := dates.GraphDue(day, zone)
-			in.Due = &graph.DateTimeTimeZone{DateTime: dt, TimeZone: tz}
+		if err := a.timing(&in, s.Due, s.Repeat, s.Remind, nil, false, zone); err != nil {
+			return apperr.Wrap(apperr.From(err).Code, err, "%sinvalid task", where)
 		}
-		plans[i] = plannedAdd{list: l, input: in, title: title}
+		var steps []string
+		for _, st := range s.Steps {
+			if st = strings.TrimSpace(st); st != "" {
+				steps = append(steps, st)
+			}
+		}
+		plans[i] = plannedAdd{list: l, input: in, title: title, steps: steps}
 	}
 	if zone == "" && hasDue(plans) {
 		fmt.Fprintln(a.out.Err, "warning: local time zone unknown (set TZ); due dates are sent as UTC dates")
@@ -189,7 +204,24 @@ func (a *app) runAdd(ctx context.Context, specs []addSpec, ifMissing, asArray bo
 			existing[p.list.ID] = append(existing[p.list.ID], *t)
 		}
 		st.Remember([]state.Row{{ID: t.ID, ListID: p.list.ID}})
-		results = append(results, AddResult{taskView(*t, *p.list, loc), false})
+		v := taskView(*t, *p.list, loc)
+		if len(p.steps) > 0 {
+			var items []graph.ChecklistItem
+			for _, title := range p.steps {
+				item, err := g.CreateChecklistItem(ctx, p.list.ID, t.ID, title)
+				if err != nil {
+					failure = apperr.Wrap(apperr.From(err).Code, err, "task %q was added, but adding step %q failed", p.title, title)
+					break
+				}
+				items = append(items, *item)
+			}
+			steps := stepViews(items)
+			v.Steps = &steps
+		}
+		results = append(results, AddResult{v, false})
+		if failure != nil {
+			break
+		}
 	}
 	_ = st.Save()
 
@@ -241,15 +273,19 @@ func printAdded(w io.Writer, rs []AddResult, a *app) {
 }
 
 func newEditCmd(a *app) *cobra.Command {
-	var list, title, due, note string
+	var list, title, due, remind, repeat, note string
 	var important bool
 	cmd := &cobra.Command{
 		Use:   "edit <ref>",
-		Short: "Change a task's title, due date, importance or note",
+		Short: "Change a task's title, due date, reminder, repeat, importance or note",
 		Long: "Change a task. Only the flags given are changed.\n" +
-			"--due none clears the due date; --note \"\" clears the note; --important=false unmarks.",
-		Example: "  todo edit 3 --due fri\n  todo edit 3 --important=false --note \"\"",
-		Args:    cobra.ExactArgs(1),
+			"\"none\" clears --due, --remind and --repeat; --note \"\" clears the note;\n" +
+			"--important=false unmarks. Clearing the due date also stops a task repeating.\n" +
+			"--repeat without --due keeps the task's due date (or starts from today).",
+		Example: "  todo edit 3 --due fri --remind \"fri 9am\"\n" +
+			"  todo edit 3 --repeat \"every 2 weeks\"\n" +
+			"  todo edit 3 --important=false --note \"\" --remind none",
+		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			fl := cmd.Flags()
 			var in graph.TaskInput
@@ -260,18 +296,6 @@ func newEditCmd(a *app) *cobra.Command {
 				}
 				in.Title = &t
 			}
-			if fl.Changed("due") {
-				if strings.EqualFold(due, "none") || due == "" {
-					in.ClearDue = true
-				} else {
-					day, err := dates.Parse(due, a.now())
-					if err != nil {
-						return apperr.Wrap(apperr.CodeUsage, err, "--due")
-					}
-					dt, tz := dates.GraphDue(day, dates.LocalZoneName())
-					in.Due = &graph.DateTimeTimeZone{DateTime: dt, TimeZone: tz}
-				}
-			}
 			if fl.Changed("important") {
 				in.Importance = ptr("normal")
 				if important {
@@ -281,9 +305,27 @@ func newEditCmd(a *app) *cobra.Command {
 			if fl.Changed("note") {
 				in.Note = &note
 			}
-			if in == (graph.TaskInput{}) {
-				return apperr.New(apperr.CodeUsage, "nothing to change; give --title, --due, --important or --note")
+			// An empty --due/--remind/--repeat means "none", as before.
+			for _, f := range []struct {
+				name string
+				val  *string
+			}{{"due", &due}, {"remind", &remind}, {"repeat", &repeat}} {
+				if fl.Changed(f.name) && strings.TrimSpace(*f.val) == "" {
+					*f.val = "none"
+				}
 			}
+			timingChanged := fl.Changed("due") || fl.Changed("remind") || fl.Changed("repeat")
+			if in == (graph.TaskInput{}) && !timingChanged {
+				return apperr.New(apperr.CodeUsage,
+					"nothing to change; give --title, --due, --remind, --repeat, --important or --note")
+			}
+			// Check the timing flags parse before touching the network.
+			if timingChanged {
+				if err := a.timing(&graph.TaskInput{}, due, repeat, remind, nil, true, ""); err != nil {
+					return err
+				}
+			}
+
 			g, err := a.graph()
 			if err != nil {
 				return err
@@ -291,6 +333,21 @@ func newEditCmd(a *app) *cobra.Command {
 			t, l, err := a.findTask(cmd.Context(), g, args[0], list)
 			if err != nil {
 				return err
+			}
+			if timingChanged {
+				var current *time.Time
+				if cur := taskView(*t, *l, a.now().Location()).Due; cur != nil {
+					if d, err := time.ParseInLocation(dates.Layout, *cur, a.now().Location()); err == nil {
+						current = &d
+					}
+				}
+				if err := a.timing(&in, due, repeat, remind, current, true, dates.LocalZoneName()); err != nil {
+					return err
+				}
+				// A recurrence can't outlive its due date.
+				if in.ClearDue && t.Recurrence != nil {
+					in.ClearRecurrence = true
+				}
 			}
 			updated, err := g.UpdateTask(cmd.Context(), l.ID, t.ID, in)
 			if err != nil {
@@ -304,6 +361,8 @@ func newEditCmd(a *app) *cobra.Command {
 	f.StringVarP(&list, "list", "l", "", "list to look in (name or ID)")
 	f.StringVar(&title, "title", "", "new title")
 	f.StringVarP(&due, "due", "d", "", "new due date, or none")
+	f.StringVarP(&remind, "remind", "r", "", "new reminder (9am, tomorrow 9am, fri 14:30, +2h), or none")
+	f.StringVar(&repeat, "repeat", "", "new repeat ("+recur.Help+"), or none")
 	f.BoolVarP(&important, "important", "i", false, "mark important (--important=false to unmark)")
 	f.StringVar(&note, "note", "", "new note (\"\" clears it)")
 	return cmd
@@ -434,3 +493,63 @@ func newRmCmd(a *app) *cobra.Command {
 }
 
 func ptr[T any](v T) *T { return &v }
+
+// timing fills the due date, recurrence and reminder parts of a task input.
+// due/repeat/remind are user strings ("" = leave alone); in edit mode "none"
+// clears each one. current is the task's existing due date, if any.
+func (a *app) timing(in *graph.TaskInput, due, repeat, remind string, current *time.Time, editing bool, zone string) error {
+	now := a.now()
+	none := func(v string) bool { return editing && strings.EqualFold(strings.TrimSpace(v), "none") }
+
+	var day *time.Time
+	switch {
+	case none(due):
+		if repeat != "" && !none(repeat) {
+			return apperr.New(apperr.CodeUsage, "a repeating task needs a due date; don't combine --repeat with --due none")
+		}
+		in.ClearDue = true
+	case due != "":
+		d, err := dates.Parse(due, now)
+		if err != nil {
+			return apperr.Wrap(apperr.CodeUsage, err, "--due")
+		}
+		day = &d
+	}
+
+	switch {
+	case none(repeat):
+		in.ClearRecurrence = true
+	case repeat != "":
+		spec, err := recur.Parse(repeat)
+		if err != nil {
+			return apperr.Wrap(apperr.CodeUsage, err, "--repeat")
+		}
+		if day == nil {
+			if current != nil {
+				day = current
+			} else {
+				d := spec.FirstDue(dates.Midnight(now))
+				day = &d
+			}
+		}
+		in.Recurrence = spec.Recurrence(*day)
+	}
+
+	if day != nil {
+		dt, tz := dates.GraphDue(*day, zone)
+		in.Due = &graph.DateTimeTimeZone{DateTime: dt, TimeZone: tz}
+	}
+
+	switch {
+	case none(remind):
+		in.ClearReminder = true
+	case remind != "":
+		t, err := dates.ParseDateTime(remind, now)
+		if err != nil {
+			return apperr.Wrap(apperr.CodeUsage, err, "--remind")
+		}
+		dt, tz := dates.GraphInstant(t)
+		in.Reminder = &graph.DateTimeTimeZone{DateTime: dt, TimeZone: tz}
+	}
+	return nil
+}

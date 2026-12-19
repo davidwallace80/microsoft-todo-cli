@@ -12,9 +12,10 @@ import (
 
 // Printer writes command output.
 type Printer struct {
-	JSON bool
-	Out  io.Writer
-	Err  io.Writer
+	JSON  bool
+	Out   io.Writer
+	Err   io.Writer
+	Style Style // colour for human output; off for JSON and non-terminals
 }
 
 // Result prints v as JSON in JSON mode, otherwise calls human to print text.

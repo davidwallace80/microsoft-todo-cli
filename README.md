@@ -71,16 +71,31 @@ todo ls --search dentist --important        # filter
 todo show 2                                 # one task, with its note and steps
 
 todo add "Renew passport" --due +2w --important --note "photos first"
-todo edit 2 --due fri                       # --due none, --note "", --important=false clear
+todo add "Call mum" --remind "sun 10am"
+todo add "Bins out" --repeat weekly --due tue
+todo add "Pack for trip" --step passport --step charger
+todo edit 2 --due fri --remind "fri 9am"    # "none" clears --due, --remind, --repeat
 todo done 2 5                               # several at once
 todo undo 5
 todo rm 3
+
+todo step add 2 "Book flights"              # steps (checklist items)
+todo step check 2 1                         # tick step 1; also uncheck, rename, rm
+
+todo lists add "Holiday"
+todo lists rename holiday "Holiday 2027"
+todo lists rm "holiday 2027" --yes          # deletes the list and its tasks
 ```
 
 - **Tasks** are referred to by the row number from your last `todo ls`, or by
   their full ID (shown by `todo show` and in `--json` output).
 - **Lists** can be given by name, a unique prefix of the name (`groc`), or ID.
 - **Dates** can be `today`, `tomorrow`, a weekday (`fri`), `+3d`, `+2w` or `2026-12-25`.
+- **Reminders** can be `9am`, `14:30`, `tomorrow 9am`, `fri 2:30pm`, `+2h` or `2026-12-25 09:00`.
+- **Repeats** can be `daily`, `weekdays`, `weekly`, `fortnightly`, `monthly`, `yearly`,
+  `every 3 days`, or days like `mon,thu`. Completing a repeating task makes the next one.
+
+Output is coloured on a terminal; set `NO_COLOR=1` to turn that off.
 
 Set a default list with `todo config set default_list Groceries`.
 `todo config get` shows all settings.

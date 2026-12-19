@@ -60,7 +60,7 @@ func TestTaskJSONKeys(t *testing.T) {
 	}
 	sort.Strings(keys)
 	want := []string{"categories", "completed", "completed_date", "created", "due", "id", "important",
-		"list", "list_id", "modified", "note", "recurring", "reminder", "status", "title"}
+		"list", "list_id", "modified", "note", "recurring", "reminder", "repeat", "status", "title"}
 	if !reflect.DeepEqual(keys, want) {
 		t.Errorf("keys = %v\nwant   %v", keys, want)
 	}

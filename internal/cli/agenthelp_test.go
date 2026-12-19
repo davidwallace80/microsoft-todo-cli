@@ -20,7 +20,8 @@ func TestAgentHelpCoversEveryCommand(t *testing.T) {
 			t.Errorf("agent-help doesn't mention %q", c.Name())
 		}
 	}
-	for _, s := range []string{"--if-missing", "--due-by", "auth_required", `"existed"`, "--stdin"} {
+	for _, s := range []string{"--if-missing", "--due-by", "auth_required", `"existed"`, "--stdin",
+		"--remind", "--repeat", "todo step check", "todo lists rm", `"repeat"`} {
 		if !strings.Contains(out, s) {
 			t.Errorf("agent-help doesn't mention %s", s)
 		}

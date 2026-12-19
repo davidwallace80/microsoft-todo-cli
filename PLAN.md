@@ -146,7 +146,12 @@ skills/microsoft-todo/SKILL.md
 5. ✅ **Agent polish:** `agent-help`, Claude Code skill, retry/backoff, completion.
 6. ✅ **Ship:** CI on Linux/macOS/Windows (`.github/workflows/ci.yml`); tag `v*`
    to release binaries with GoReleaser (`.github/workflows/release.yml`).
-7. **Later:** steps (checklist items), recurrence, reminders, delta sync/offline cache, TUI.
+7. ✅ **Features:** reminders (`--remind`), recurrence (`--repeat`), steps
+   (`todo step ...`, `add --step`), list management (`todo lists add|rename|rm`),
+   colour output (`NO_COLOR` respected). Reminders keep their exact time and are
+   sent as UTC; recurrence anchors on the due date (Graph sets one if missing);
+   completing a recurring task makes Graph create the next occurrence.
+8. **Later:** delta sync/offline cache, TUI, moving tasks between lists, categories.
 
 ## Testing
 - `httptest` fake Graph server: client, paging, 429 retry, error mapping.
