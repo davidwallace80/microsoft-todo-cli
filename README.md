@@ -19,6 +19,9 @@ Done: Pay rent
 It works with **personal Microsoft accounts** (outlook.com, hotmail, live, and
 Microsoft 365 Family/Personal, including custom-domain addresses).
 
+> This is an independent project. It is not affiliated with, endorsed by or
+> supported by Microsoft. Microsoft To Do is a trademark of Microsoft.
+
 ## Install
 
 Runs on Linux, macOS and Windows.
